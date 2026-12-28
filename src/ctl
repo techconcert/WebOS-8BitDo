@@ -30,12 +30,24 @@ run() {
     sleep 5
   done
 }
-# In a session of its own, so it outlives whatever started it.
+# In a session of its own, so it outlives whatever started it, and with nothing
+# open that it inherited. Started from the TV app, that includes the Homebrew
+# Channel service's own connection: kept open, it stops that service from ever
+# starting again, and then nothing can be installed.
 start() {
   stop
   rm -f $P.log
   s=$(command -v setsid)
-  $s $D/ctl run </dev/null >/dev/null 2>&1 &
+  # The Homebrew Channel needs bash too. Plain shells may only close up to 9.
+  b=/bin/bash; [ -x $b ] || b=/bin/sh
+  $s $b -c '
+    (eval "exec 10>&-") 2>/dev/null && big=1 || big=
+    for f in /proc/$$/fd/*; do
+      n=${f##*/}
+      [ -z "$big" ] && [ ${#n} -gt 1 ] && continue
+      case $n in 0|1|2|*[!0-9]*) ;; *) eval "exec $n>&-" ;; esac
+    done
+    exec "$0" run' $D/ctl </dev/null >/dev/null 2>&1 &
 }
 running() { kill -0 "$(cat $P.pid 2>/dev/null)" 2>/dev/null; }
 

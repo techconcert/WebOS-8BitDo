@@ -46,6 +46,9 @@ catalog = {
     'packages': [{
         'id': app_id, 'title': info['title'], 'iconUri': manifest['iconUri'],
         'manifest': manifest, 'pool': 'main', 'shortDescription': description,
+        # HTML that starts with a <p>: the Homebrew Channel moves it up by one line,
+        # so the first line of plain text is cut off.
+        'fullDescriptionUrl': RAW + 'app/description.html',
     }],
 }
 with open('repo.json', 'w') as f:

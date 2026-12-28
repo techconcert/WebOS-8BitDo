@@ -26,7 +26,7 @@
   function root(command, done) {
     var Bridge = window.PalmServiceBridge || window.WebOSServiceBridge, finished = false;
     function end(r) { if (finished) return; finished = true; clearTimeout(timer); done(r); }
-    var timer = setTimeout(function () { end({ error: 'The Homebrew Channel did not answer. Restart the TV and try again.' }); }, 40000);
+    var timer = setTimeout(function () { end({ error: 'The Homebrew Channel is not answering. Restart the TV and try again.' }); }, 25000);
     if (!Bridge) return end({ error: 'This app only works on an LG TV.' });
     var bridge = new Bridge();
     bridge.onservicecallback = function (raw) {
@@ -39,8 +39,12 @@
     bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: command }));
   }
 
+  var asking = false;
   function refresh(then) {
+    if (asking && !then) return; // the last question is still open
+    asking = true;
     root('echo "uid=$(id -u)"; [ -x ' + CTL + ' ] && ' + CTL + ' info; exit 0', function (r) {
+      asking = false;
       if (r.error) { say(r.error, true); $('status-text').textContent = 'Could not check the TV'; }
       else {
         var v = {};

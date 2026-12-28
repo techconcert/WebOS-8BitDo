@@ -225,6 +225,12 @@ The author also accepts no responsibility for:
 
 If your cows do go missing, please check the barn before opening an issue.
 
+## License
+
+[MIT No Attribution (MIT-0)](LICENSE). Use, change, share or sell it, with no credit needed. It comes with no warranty, and the author accepts no liability, to the extent the law allows.
+
+A few lines adapted from Glasshouse stay under its MIT license, which asks you to keep [its notice](THIRD-PARTY-NOTICES.md). The names and trademarks of LG, 8BitDo and others aren't covered.
+
 ## Credits
 
 - [Glasshouse](https://github.com/rorygallagher2024/glasshouse), whose research notes document LG's key codes and the `LGE RCU` input on webOS 4.4.3.

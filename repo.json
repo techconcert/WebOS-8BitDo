@@ -14,18 +14,18 @@
       "iconUri": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/app/icon130.png",
       "manifest": {
         "id": "io.github.techconcert.gamepadremote",
-        "version": "1.2.1",
+        "version": "1.3.0",
         "type": "web",
         "title": "Gamepad Remote",
         "appDescription": "Use an 8BitDo or similar USB gamepad as the TV remote, on the home screen and in apps. Choose whether A or B is OK.",
         "iconUri": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/app/icon130.png",
         "sourceUrl": "https://github.com/techconcert/WebOS-8BitDo",
         "rootRequired": true,
-        "ipkUrl": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/dist/io.github.techconcert.gamepadremote_1.2.1_all.ipk",
+        "ipkUrl": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/dist/io.github.techconcert.gamepadremote_1.3.0_all.ipk",
         "ipkHash": {
-          "sha256": "670fd9948fdc8bb991b4e584bec5b8634410c873a9b27f2c70935e0820439963"
+          "sha256": "371959b3dca7162bedb20ee3f3ca538319a913381c4118ba5d083dce376c40e0"
         },
-        "ipkSize": 17052
+        "ipkSize": 18334
       },
       "pool": "main",
       "shortDescription": "Use an 8BitDo or similar USB gamepad as the TV remote, on the home screen and in apps. Choose whether A or B is OK.",

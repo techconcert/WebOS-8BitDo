@@ -2,7 +2,8 @@
 var fs = require('fs'), cp = require('child_process');
 var GAMES = /limelight|moonlight|retroarch|chiaki/i;
 var UP = 103, DOWN = 108, LEFT = 105, RIGHT = 106, HOME = 125;
-var OK = 28, BACK = 412;
+var OK = 28, BACK = 412, PAUSE = 119, POWER = 116;
+var POWER_BUTTON = 318; // R3, a click of the right stick
 // L1/R1=volume L2/R2=rewind/forward Start=settings
 var KEYS = { 310: 114, 311: 115, 312: 168, 313: 208, 315: 139 };
 var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115];
@@ -64,17 +65,103 @@ function ifMenu(fn) {
 }
 
 function press(id, code, isDown) {
+  if (off) return wake();
   isDown[id] = 1;
   ifMenu(function () { if (isDown[id]) hold(id, code); else tap(code); });
 }
 function lift(id, isDown) { delete isDown[id]; release(id); }
+
+function luna(uri, params, cb) {
+  cp.execFile('/usr/bin/luna-send', ['-n', '1', 'luna://com.webos.' + uri, JSON.stringify(params)], { timeout: 3000 }, function (err, so) {
+    var r = null;
+    try { r = JSON.parse(String(so)); } catch (e) {}
+    if (cb) cb(r || {});
+  });
+}
+
+// "Off" is the screen off and the sound muted. In real standby the TV sleeps,
+// this helper with it, so a gamepad could never turn it back on.
+var off = false, turning = false, watching = null, powerPress = null;
+var MUTED = __dirname + '/muted'; // exists while the sound is off because of this helper
+function unmute() {
+  if (!fs.existsSync(MUTED)) return;
+  luna('audio/setMuted', { muted: false }, function (r) {
+    if (r.returnValue) { try { fs.unlinkSync(MUTED); } catch (e) {} } else log('could not unmute');
+  });
+}
+function wake() {
+  log('screen on');
+  off = false; clearTimeout(watching);
+  luna('service.tvpower/power/turnOnScreen', {});
+  unmute();
+}
+// Something else can turn the screen on, such as another remote: the sound comes back then too.
+function watch(ms, again) {
+  clearTimeout(watching);
+  watching = setTimeout(function () {
+    luna('service.tvpower/power/getPowerState', {}, function (r) {
+      if (!off) return;
+      if (!r.state || r.state === 'Screen Off') return watch(3000);
+      if (again && r.state === 'Active') { // it did not hold: once more
+        luna('service.tvpower/power/turnOffScreen', {});
+        return watch(1000);
+      }
+      log('screen on by something else: ' + r.state);
+      off = false; unmute();
+    });
+  }, ms);
+}
+function screenOff(tries) {
+  if (turning && !tries) return;
+  turning = true;
+  luna('service.tvpower/power/getPowerState', {}, function (r) {
+    if (r.state === 'Screen Off') { turning = false; return wake(); }
+    if (r.state === 'Screen Saver' && (tries || 0) < 3) { // the screen does not stay off from there
+      luna('service.tvpower/power/turnOnScreen', {});
+      return setTimeout(function () { screenOff((tries || 0) + 1); }, 1000);
+    }
+    tap(PAUSE);
+    luna('audio/getVolume', {}, function (v) {
+      if (v.muted === false) {
+        try { fs.writeFileSync(MUTED, ''); } catch (e) {}
+        luna('audio/setMuted', { muted: true });
+      }
+      // After the pause key is let go, as any key turns the screen on.
+      setTimeout(function () {
+        luna('service.tvpower/power/turnOffScreen', {}, function (r2) {
+          turning = false;
+          if (!r2.returnValue) { log('could not turn the screen off'); return unmute(); }
+          log('screen off'); off = true; watch(1000, true);
+        });
+      }, 400);
+    });
+  });
+}
+function powerOff() {
+  log('TV off');
+  luna('service.tvpower/power/powerOff', { reason: 'remoteKey' }, function (r) { if (!r.returnValue) tap(POWER); });
+}
+// Acts when let go, so that letting go does not turn the screen back on. Held for 3 seconds: the TV really off.
+function powerButton(v) {
+  var p = powerPress;
+  if (v === 1) {
+    p = powerPress = { down: true, allowed: false };
+    p.timer = setTimeout(function () { if (p.allowed) { powerPress = null; powerOff(); } }, 3000);
+    ifMenu(function () { p.allowed = true; if (!p.down) screenOff(); });
+  } else if (v === 0 && p) {
+    clearTimeout(p.timer); powerPress = null; p.down = false;
+    if (p.allowed) screenOff();
+  }
+}
+var told = {};
+function unused(n) { if (!told[n]) { told[n] = 1; log('button ' + n + ' is not used'); } }
 
 function open(e, name) {
   var rest = new Buffer(0), isDown = {}, dir = {}, wide = false;
   var c = cp.spawn('cat', ['/dev/input/' + e]);
   pads[e] = c;
   log('pad: ' + e + ' ' + name);
-  cp.execFile('/usr/bin/luna-send', ['-n', '1', 'luna://com.webos.notification/createToast', JSON.stringify({ sourceId: 'com.webos.app.home', message: 'Gamepad remote ready' })], { timeout: 3000 }, function () {});
+  if (!off) luna('notification/createToast', { sourceId: 'com.webos.app.home', message: 'Gamepad remote ready' });
   function axis(n, d, neg, pos) {
     if (dir[n] === d) return;
     var id = e + 'a' + n;
@@ -83,7 +170,10 @@ function open(e, name) {
     if (d) press(id, d < 0 ? neg : pos, isDown);
   }
   function event(t, n, v) {
-    if (t === 1 && n === 316) {
+    if (t === 1 && v === 1 && off) return wake(); // any button, and it does nothing else
+    if (t === 1 && n === POWER_BUTTON) {
+      powerButton(v);
+    } else if (t === 1 && n === 316) {
       if (v === 1) {
         clearTimeout(homeTimer);
         homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; tap(HOME); } }, 2000);
@@ -91,6 +181,8 @@ function open(e, name) {
       } else if (v === 0) { clearTimeout(homeTimer); homeTimer = null; }
     } else if (t === 1 && KEYS[n]) {
       if (v === 1) press(e + 'b' + n, KEYS[n], isDown); else if (v === 0) lift(e + 'b' + n, isDown);
+    } else if (t === 1 && v === 1) {
+      unused(n);
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
     } else if (t === 3 && (n === 0 || n === 1)) {
@@ -105,7 +197,7 @@ function open(e, name) {
     rest = b.slice(i);
   });
   c.on('error', function () {});
-  c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; releaseAll(); log('pad gone: ' + e); });
+  c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } releaseAll(); log('pad gone: ' + e); });
 }
 function isPad(e) { // has button 304 (A), and is not one of LG's own
   if (/LGE/.test(nameOf(e))) return false;
@@ -123,6 +215,12 @@ function checkApp() {
   cp.spawn('/bin/sh', [__dirname + '/ctl', 'remove'], { detached: true, stdio: 'ignore' }).unref();
 }
 if (appDir) setInterval(checkApp, 60000);
-function bye() { releaseAll(); Object.keys(pads).forEach(function (e) { pads[e].kill('SIGKILL'); }); process.exit(0); }
+function bye() {
+  // On their own, as this process ends before they answer.
+  function last(uri, params) { cp.spawn('/usr/bin/luna-send', ['-n', '1', 'luna://com.webos.' + uri, params], { detached: true, stdio: 'ignore' }).unref(); }
+  if (off) last('service.tvpower/power/turnOnScreen', '{}');
+  if (fs.existsSync(MUTED)) { last('audio/setMuted', '{"muted":false}'); try { fs.unlinkSync(MUTED); } catch (e) {} }
+  releaseAll(); Object.keys(pads).forEach(function (e) { pads[e].kill('SIGKILL'); }); process.exit(0);
+}
 process.on('SIGTERM', bye); process.on('SIGHUP', readOk); // sent by ctl ok
-log('started'); readOk(); ask(); scan(); setInterval(scan, 2000);
+log('started'); readOk(); unmute(); ask(); scan(); setInterval(scan, 2000);

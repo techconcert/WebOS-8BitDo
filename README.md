@@ -17,9 +17,19 @@ Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, ev
 | L1 / R1 | Volume down / up |
 | L2 / R2 | Rewind / fast forward |
 | Start | Settings |
+| **R3** (click the right stick) | Screen and sound off. Press again, or press any button, to turn them back on |
+| R3, held for 3 seconds | Turns the TV off for real. The gamepad can't turn it back on |
 | Home, held for 2 seconds in a game app | Opens the TV's home bar over the game |
 
-X, Y, Select and the right stick do nothing.
+X, Y, Select, L3 and moving the right stick do nothing.
+
+### Turning the TV off and on
+
+In real standby the TV sleeps, and the helper sleeps with it, so a gamepad can't wake it. R3 therefore turns off the **screen and sound** and leaves the TV running, so that the gamepad can turn them back on. It also sends Pause, so press play to carry on watching.
+
+The TV still uses a fair amount of power this way. For the night, hold R3 for 3 seconds, and turn the TV on with its own button, its remote or Wake-on-LAN. If the gamepad has gone to sleep, wake it first, then press R3.
+
+R3 is left to the game while Moonlight, RetroArch or Chiaki is open.
 
 ### A or B for OK?
 
@@ -107,10 +117,11 @@ The front app is checked only when you press something, and the answer is reused
 | L1 / R1 | 310 / 311 | Volume down / up | 114 / 115 |
 | L2 / R2 | 312 / 313 | Rewind / fast forward | 168 / 208 |
 | Start | 315 | Settings | 139 |
+| R3 | 318 | None: asks webOS to turn the screen off or on | |
 | Home | 316 | Home | 125 |
 | D-pad | axes 16, 17 | Up, down, left, right | 103, 108, 105, 106 |
 
-To change a button, edit `KEYS` in `src/pad.js` and install it again from the computer. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
+To change a button, edit `KEYS` in `src/pad.js` (or `POWER_BUTTON` for the on/off button) and install it again from the computer. `ctl status` lists the codes of other buttons as you press them. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
 
 ### What it puts on the TV
 
@@ -119,6 +130,7 @@ To change a button, edit `KEYS` in `src/pad.js` and install it again from the co
 | `/var/lib/webosbrew/pad-remote/pad.js` | The helper. Runs on the TV's own Node.js |
 | `/var/lib/webosbrew/pad-remote/ctl` | Starts, stops and checks it |
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
+| `/var/lib/webosbrew/pad-remote/muted` | Only there while R3 has the sound off |
 | `/var/lib/webosbrew/pad-remote/version`, `app-dir` | Its version, and the app that installed it, if one did |
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |
 | `/tmp/pad-remote.*` | Log and process IDs. Cleared when the TV restarts |
@@ -151,7 +163,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl status
 | The app is stuck on "Checking the TV", or the Homebrew Channel can't install anything | Version 1.1 or 1.2 can cause this. Restart the TV, or run `ctl stop`, then install the newest version |
 | Installing says "Not Found" | The Homebrew Channel is showing an old list. Press its refresh button, or close and reopen it, and wait a few minutes if the version hasn't changed |
 | `Connection refused` | Switch SSH on in the Homebrew Channel, then restart the TV fully |
-| The pad won't turn the TV on | The helper only runs while the TV is on. Use Wake-on-LAN from a phone |
+| The pad won't turn the TV on | It can only undo a short press of R3. From real standby, use Wake-on-LAN from a phone |
 
 ## Building the app
 

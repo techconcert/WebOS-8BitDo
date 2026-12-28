@@ -4,6 +4,9 @@ Use an 8BitDo (or similar) USB gamepad as the remote for a **rooted LG webOS TV*
 
 Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, even though games such as Moonlight can read the pad. This adds a small helper on the TV that turns gamepad presses into LG remote presses, and steps aside while you play.
 
+> [!WARNING]
+> This is unofficial software that runs as root on a rooted TV. **You install it at your own risk.** Read the [disclaimer](#disclaimer) first, especially if you own cows.
+
 ## Controls
 
 | Gamepad | TV |
@@ -158,6 +161,69 @@ scripts/build.py
 ```
 
 This packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both.
+
+## If things go haywire
+
+This removes everything by hand, without the app or the scripts in this repository. Connect to the TV from a computer:
+
+```bash
+ssh root@<tv-ip>
+```
+
+Then paste these on the TV.
+
+**1. Stop the helper and delete its files:**
+
+```bash
+kill $(cat /tmp/pad-remote.loop /tmp/pad-remote.pid)
+rm -rf /var/lib/webosbrew/pad-remote /var/lib/webosbrew/pad-remote.new
+rm -f /var/lib/webosbrew/init.d/60-pad-remote
+rm -f /tmp/pad-remote.log /tmp/pad-remote.loop /tmp/pad-remote.pid
+```
+
+**2. Uninstall the TV app,** if you installed it. Press Ctrl+C once it stops printing:
+
+```bash
+luna-send -i luna://com.webos.appInstallService/dev/remove '{"id":"io.github.techconcert.gamepadremote","subscribe":true}'
+```
+
+**3. Restart the TV fully.** Unplug it for 30 seconds. With Quick Start+ on, the power button only puts it in standby.
+
+| If | Do this |
+| :-- | :-- |
+| You only want to stop it for now | Unplug the dongle. The helper does nothing without a gamepad |
+| You want it off, but not removed | `rm /var/lib/webosbrew/init.d/60-pad-remote`, then restart the TV. Installing again puts it back |
+| SSH refuses the connection | Use Telnet if it is on: `telnet <tv-ip>`, then the same commands |
+| The Homebrew Channel is stuck, with its buttons greyed out | Do step 1, then restart the TV |
+
+To also remove the catalog, delete its address in the Homebrew Channel's settings.
+
+## Disclaimer
+
+This is a hobby project, provided **as is, with no warranty of any kind**. By installing it, you accept that anything that happens next is between you and your TV.
+
+**The serious part**
+
+- **Your warranty.** Rooting the TV or running unofficial software on it may void the warranty.
+- **Your TV.** It runs as root and sends input to the system. It could make the TV misbehave, stop responding to its remote, fail to start properly or, at worst, stop working for good.
+- **Your data and settings.** Something could be lost or changed. Restoring the TV to a working state may mean a factory reset, which can also remove root.
+- **Your security.** A rooted TV with SSH or Telnet open is easier to break into. Use an SSH key, switch Telnet off, and never expose the TV to the internet.
+- **Updates.** An LG firmware update can break this, remove root, or both.
+- **No support.** Nobody is obliged to fix it, answer questions or replace your TV. The author and contributors accept no liability for any damage or loss, to the extent the law allows.
+- **Not affiliated.** This project is not made, endorsed or supported by LG, 8BitDo, Microsoft, Nintendo, Netflix, Google or the webOS Homebrew project. Their names belong to them.
+
+**The other part**
+
+The author also accepts no responsibility for:
+
+- space aliens abducting your cows, or returning them with opinions about your picture settings
+- the TV becoming self-aware and only agreeing to play documentaries about toasters
+- arguments over whether OK belongs on A or B, including ones that end friendships, marriages or treaties
+- your cat learning to use the D-pad and developing expensive taste in streaming
+- time lost to "just one more episode" now that the remote is already in your hands
+- the old remote feeling hurt, and hiding in the sofa for good this time
+
+If your cows do go missing, please check the barn before opening an issue.
 
 ## Credits
 

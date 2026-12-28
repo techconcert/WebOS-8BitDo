@@ -10,9 +10,12 @@ var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override
 function now() { return Date.now(); }
 function rd(f) { try { return String(fs.readFileSync(f)).trim(); } catch (e) { return ''; } }
 // The ok-button file holds A or B: the button that is OK. The other one is Back.
-var okIsB = /^b/i.test(rd(__dirname + '/ok-button'));
-KEYS[304] = okIsB ? BACK : OK; // button A
-KEYS[305] = okIsB ? OK : BACK; // button B
+function readOk() {
+  var okIsB = /^b/i.test(rd(__dirname + '/ok-button'));
+  KEYS[304] = okIsB ? BACK : OK; // button A
+  KEYS[305] = okIsB ? OK : BACK; // button B
+  log('OK is ' + (okIsB ? 'B' : 'A'));
+}
 function log(s) { console.log(new Date().toISOString() + ' ' + s); }
 function events() { try { return fs.readdirSync('/sys/class/input').filter(function (e) { return /^event\d+$/.test(e); }); } catch (e) { return []; } }
 function nameOf(e) { return rd('/sys/class/input/' + e + '/device/name'); }
@@ -121,5 +124,5 @@ function checkApp() {
 }
 if (appDir) setInterval(checkApp, 60000);
 function bye() { releaseAll(); Object.keys(pads).forEach(function (e) { pads[e].kill('SIGKILL'); }); process.exit(0); }
-process.on('SIGTERM', bye); process.on('SIGHUP', function () {});
-log('started, OK is ' + (okIsB ? 'B' : 'A')); ask(); scan(); setInterval(scan, 2000);
+process.on('SIGTERM', bye); process.on('SIGHUP', readOk); // sent by ctl ok
+log('started'); readOk(); ask(); scan(); setInterval(scan, 2000);

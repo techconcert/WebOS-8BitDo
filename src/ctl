@@ -58,7 +58,9 @@ case "$1" in
       [Bb]) echo B >$D/ok-button ;;
       *) echo "usage: ctl ok A|B" >&2; exit 2 ;;
     esac
-    start; sleep 3; $D/ctl status ;;
+    # A running helper reads it again at once, without letting go of the pad.
+    if running; then kill -HUP "$(cat $P.pid)"; else start; sleep 3; fi
+    $D/ctl status ;;
   remove)
     stop
     rm -rf $D $D.new

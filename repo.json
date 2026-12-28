@@ -14,21 +14,21 @@
       "iconUri": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/app/icon130.png",
       "manifest": {
         "id": "io.github.techconcert.gamepadremote",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "type": "web",
         "title": "Gamepad Remote",
-        "appDescription": "Use an 8BitDo or similar USB gamepad as the TV remote. Pauses itself in Moonlight, RetroArch and Chiaki.",
+        "appDescription": "Use an 8BitDo or similar USB gamepad as the TV remote, on the home screen and in apps. Choose whether A or B is OK.",
         "iconUri": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/app/icon130.png",
         "sourceUrl": "https://github.com/techconcert/WebOS-8BitDo",
         "rootRequired": true,
-        "ipkUrl": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/dist/io.github.techconcert.gamepadremote_1.1.0_all.ipk",
+        "ipkUrl": "https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/dist/io.github.techconcert.gamepadremote_1.2.0_all.ipk",
         "ipkHash": {
-          "sha256": "6dc0fc962d255c71eb29585486f05ae398caceff868ac91ee8631ef08a2b99f2"
+          "sha256": "7a3d7738173c55bbec0027b6aad71b383b7d1a9d0dd2720ae2c9eed519c69851"
         },
-        "ipkSize": 15946
+        "ipkSize": 16718
       },
       "pool": "main",
-      "shortDescription": "Use an 8BitDo or similar USB gamepad as the TV remote. Pauses itself in Moonlight, RetroArch and Chiaki."
+      "shortDescription": "Use an 8BitDo or similar USB gamepad as the TV remote, on the home screen and in apps. Choose whether A or B is OK."
     }
   ]
 }

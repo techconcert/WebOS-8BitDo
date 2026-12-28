@@ -34,7 +34,7 @@ shutil.rmtree('build')
 ipk = 'dist/%s_%s_all.ipk' % (app_id, version)
 data = open(ipk, 'rb').read()
 
-description = 'Use an 8BitDo or similar USB gamepad as the TV remote. Pauses itself in Moonlight, RetroArch and Chiaki.'
+description = 'Use an 8BitDo or similar USB gamepad as the TV remote, on the home screen and in apps. Choose whether A or B is OK.'
 manifest = {
     'id': app_id, 'version': version, 'type': 'web', 'title': info['title'],
     'appDescription': description, 'iconUri': RAW + 'app/icon130.png',

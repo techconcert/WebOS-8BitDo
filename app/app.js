@@ -14,6 +14,7 @@
   var style = 'xbox', ok = 'A';
   var tv = null; // what is on the TV: { running, ok, version, pad }, or null before the first answer
   var busy = false, armed = null;
+  var swapped = false; // OK and Back have just changed places, and neither has been pressed since
 
   function $(id) { return document.getElementById(id); }
   function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
@@ -77,32 +78,63 @@
     $('status-text').textContent = !tv.installed ? 'Not installed'
       : !tv.running ? 'Installed, but not running'
       : tv.pad ? 'On, using ' + tv.pad : 'On, waiting for a gamepad';
-    $('apply').textContent = !tv.installed ? 'Install' : !tv.running ? 'Start again' : tv.version !== VERSION ? 'Update' : 'Save';
+    if (!busy) $('apply').textContent = !tv.installed ? 'Install' : !tv.running ? 'Start again' : 'Update';
+    $('apply').classList.toggle('hidden', current() && !busy);
     $('remove').classList.toggle('hidden', !tv.installed);
+    // What the gamepad's buttons do right now.
+    $('hint').classList.toggle('hidden', !tv.running || !tv.pad || busy);
+    $('hint-ok').textContent = tv.ok;
+    $('hint-back').textContent = other(tv.ok);
+    keepFocus();
+  }
+  // Whether the helper on the TV is running and is this app's version.
+  function current() { return !!tv && tv.installed && tv.running && tv.version === VERSION; }
+  function other(letter) { return letter === 'A' ? 'B' : 'A'; }
+  function keepFocus() {
+    var f = document.activeElement;
+    if (!f || f === document.body || f.classList.contains('hidden')) (shown($('apply')) ? $('apply') : document.querySelector('[data-ok].picked')).focus();
   }
   function pick(b, on) { b.classList.toggle('picked', on); b.setAttribute('aria-pressed', String(on)); }
 
   function work(button, label, command, success) {
     busy = true; disarm();
-    var before = button.textContent;
+    var before = 'Remove';
     button.textContent = label; button.classList.add('busy'); say('');
     root(command, function (r) {
       refresh(function () {
         busy = false; button.classList.remove('busy');
-        if (r.error) { if (tv && button === $('remove')) button.textContent = before; say(r.error, true); }
-        else success();
-        if (document.activeElement && document.activeElement.classList.contains('hidden') || document.activeElement === document.body) $('apply').focus();
+        if (button === $('remove')) button.textContent = before;
+        if (r.error) say(r.error, true); else success();
+        draw();
       });
     });
   }
 
   function apply() {
     if (busy || !tv) return;
-    if (tv.installed && tv.running && tv.version === VERSION && tv.ok === ok) return say('Already saved. ' + ok + ' is the OK button.');
-    var fresh = !tv.installed;
-    work($('apply'), fresh ? 'Installing…' : 'Saving…', 'sh ' + APP + '/payload/setup.sh ' + ok + ' ' + APP, function () {
+    var fresh = !tv.installed, was = tv.installed ? tv.ok : ok;
+    $('apply').classList.remove('hidden');
+    work($('apply'), fresh ? 'Installing…' : 'Updating…', 'sh ' + APP + '/payload/setup.sh ' + ok + ' ' + APP, function () {
       if (!tv.running) return say('Installed, but the helper is not running. Restart the TV and look again.', true);
-      say((fresh ? 'Installed. ' : 'Saved. ') + ok + ' is the OK button' + (tv.pad ? '.' : '. Plug the dongle into the TV and turn the gamepad on.'));
+      swapped = was !== ok;
+      say((fresh ? 'Installed.' : 'Updated.') + (tv.pad ? '' : ' Plug the dongle into the TV and turn the gamepad on.'));
+    });
+  }
+  // Swaps OK and Back at once: a choice that waited for a Save would leave the
+  // old button working, and pressing the new one would leave the app.
+  function swap(letter) {
+    if (busy || !tv || !tv.installed) { if (!busy) { ok = letter; draw(); } return; }
+    if (tv.ok === letter && current()) return say(letter + ' is already OK.');
+    ok = letter;
+    if (!current()) return apply();
+    busy = true; draw(); say('Swapping…');
+    root(CTL + ' ok ' + letter, function (r) {
+      refresh(function () {
+        busy = false;
+        if (r.error) { ok = tv.ok; say(r.error, true); }
+        else { swapped = true; say('Swapped. ' + letter + ' is now OK, and ' + other(letter) + ' is Back.'); }
+        draw();
+      });
     });
   }
   function disarm() { if (armed) { clearTimeout(armed); armed = null; $('remove').textContent = 'Remove'; } }
@@ -115,7 +147,6 @@
       return;
     }
     work($('remove'), 'Removing…', CTL + ' remove', function () {
-      $('remove').textContent = 'Remove';
       say('Removed. You can uninstall this app in the Homebrew Channel.');
     });
   }
@@ -124,15 +155,19 @@
     b.onclick = function () { if (busy) return; style = b.getAttribute('data-style'); try { localStorage.setItem('style', style); } catch (e) {} draw(); };
   });
   all('[data-ok]').forEach(function (b) {
-    b.onclick = function () {
-      if (busy) return;
-      ok = b.getAttribute('data-ok'); draw();
-      if (tv && tv.installed) say(tv.ok === ok ? '' : 'Choose ' + $('apply').textContent + ' to use ' + ok + ' as OK.');
-    };
+    b.onclick = function () { swap(b.getAttribute('data-ok')); };
   });
   $('apply').onclick = apply;
   $('remove').onclick = remove;
-  all('button').forEach(function (b) { b.onmouseenter = function () { b.focus(); }; });
+  // Only when the pointer itself moved, not when a button slid under it.
+  var at = '';
+  document.addEventListener('mousemove', function (e) {
+    var now = e.clientX + ',' + e.clientY, b = e.target;
+    if (now === at) return;
+    at = now;
+    while (b && b.nodeName !== 'BUTTON') b = b.parentNode;
+    if (b) b.focus();
+  });
 
   // Arrow keys: three rows of two buttons.
   var ROWS = [all('[data-style]'), all('[data-ok]'), [$('apply'), $('remove')]];
@@ -141,18 +176,21 @@
     var k = e.keyCode;
     if (k === 461 || k === 27) { // Back
       e.preventDefault();
+      if (busy) return; // still installing or swapping
+      if (swapped) { swapped = false; return say(other(tv.ok) + ' is Back now. Press it again to leave, or press ' + tv.ok + ' for OK.'); }
       var sys = window.webOSSystem || window.PalmSystem;
       if (sys && sys.platformBack) sys.platformBack(); else window.close();
       return;
     }
+    if (k === 13) swapped = false;
     if (k < 37 || k > 40) return;
     e.preventDefault();
     var r = -1, c = 0;
     ROWS.forEach(function (row, i) { var j = row.indexOf(document.activeElement); if (j >= 0) { r = i; c = j; } });
     if (r < 0) return $('apply').focus();
     if (k === 37) c = 0; else if (k === 39) c = 1; else r = Math.max(0, Math.min(ROWS.length - 1, r + (k === 38 ? -1 : 1)));
-    var b = ROWS[r][c]; if (!shown(b)) b = ROWS[r][0];
-    b.focus();
+    var b = ROWS[r][c]; if (!shown(b)) b = ROWS[r].filter(shown)[0];
+    if (b) b.focus();
   });
 
   draw();

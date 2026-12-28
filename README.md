@@ -32,7 +32,10 @@ The choice goes by the button code the pad sends: 304 for A, 305 for B. Some pad
 ## What you need
 
 - A rooted LG TV with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), with **Root status** shown as `ok` in its settings.
-- A gamepad that the TV sees as a standard gamepad. This was made with an 8BitDo in **D-input** mode on its USB dongle, plugged into the TV.
+- A gamepad that the TV sees as a standard gamepad. See the note on the controller it was tested with, below.
+
+> [!NOTE]
+> **Tested controller:** an 8BitDo with the Xbox button layout, on its USB dongle, **after a firmware modification to the controller** that makes it work in D-input mode. The dongle was plugged into the TV. A controller on its original firmware may show up differently, or not at all. If the app says it is waiting for a gamepad, that is the first thing to check.
 
 ## Install on the TV
 
@@ -45,9 +48,9 @@ The choice goes by the button code the pad sends: 304 for A, 305 for B. Some pad
    ```
 
 2. Go back to the app list, open **Gamepad Remote** and press **Install**.
-3. Open **Gamepad Remote**, pick your controller style and OK button, and press **Install**.
+3. Open **Gamepad Remote**, pick your controller style and OK button, and press **Install** there too.
 
-The helper then starts by itself whenever the TV restarts. Open the app again to swap OK and Back, or to remove the helper.
+The helper then starts by itself whenever the TV restarts. Open the app again to swap OK and Back, or to remove the helper. A swap takes effect straight away, and the bottom of the screen shows which button to press.
 
 **To skip typing the address on the TV**, with SSH on, run this on a computer. It opens the Homebrew Channel with the address filled in:
 
@@ -121,7 +124,7 @@ None of LG's own files are changed. The helper runs as root, which it needs to r
 
 ## Compatibility
 
-Written for **webOS 4.4.3** with an 8BitDo pad in D-input mode. The button codes were read from that pad on that TV. The helper was tested with a simulated gamepad on the same Node.js version as the TV (0.12.2), and the app in a desktop browser. Neither has been confirmed on a real TV yet.
+Used on a real LG TV running **webOS 4.4.3**, with the controller above. Each release is also tested with a simulated gamepad on the same Node.js version as that TV (0.12.2).
 
 Other versions are untested:
 

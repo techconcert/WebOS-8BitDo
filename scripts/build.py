@@ -4,7 +4,7 @@
 Needs LG's packager: npm install -g @webos-tools/cli (or name ares-package in
 $ARES_PACKAGE). Raise src/version first for a new release.
 """
-import glob, hashlib, json, os, shutil, subprocess, sys
+import hashlib, json, os, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = 'https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/'
@@ -27,8 +27,8 @@ for name in ('icon80.png', 'icon130.png'):
 shutil.copytree('src', stage + '/payload')
 
 os.makedirs('dist', exist_ok=True)
-for old in glob.glob('dist/*.ipk'):
-    os.remove(old)
+# Older packages stay in dist: a TV that loaded the catalog before a release
+# still asks for the one it lists, and gets "Not Found" if that is gone.
 subprocess.run([ares, '--no-minify', '--outdir', 'dist', stage], check=True)
 shutil.rmtree('build')
 ipk = 'dist/%s_%s_all.ipk' % (app_id, version)

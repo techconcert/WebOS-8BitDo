@@ -146,6 +146,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl status
 | One press counts twice in an app | That app reads the gamepad itself. Add its ID to `GAMES` |
 | Buttons do nothing right after a game | Wait a few seconds and press again |
 | The app is stuck on "Checking the TV", or the Homebrew Channel can't install anything | Version 1.1 or 1.2 can cause this. Restart the TV, or run `ctl stop`, then install the newest version |
+| Installing says "Not Found" | The Homebrew Channel is showing an old list. Press its refresh button, or close and reopen it, and wait a few minutes if the version hasn't changed |
 | `Connection refused` | Switch SSH on in the Homebrew Channel, then restart the TV fully |
 | The pad won't turn the TV on | The helper only runs while the TV is on. Use Wake-on-LAN from a phone |
 

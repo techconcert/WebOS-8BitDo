@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs on the TV. Usage: ctl start | stop | status | ok A|B
+D=/var/lib/webosbrew/pad-remote
+P=/tmp/pad-remote
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:$PATH
+
+# The loop first, so that it does not start the helper again.
+stop() {
+  for f in $P.loop $P.pid; do
+    [ -f $f ] || continue
+    pid=$(cat $f)
+    rm -f $f
+    kill "$pid" 2>/dev/null || continue
+    n=0
+    while kill -0 "$pid" 2>/dev/null; do
+      n=$((n + 1))
+      [ $n -gt 3 ] && { kill -9 "$pid" 2>/dev/null; break; }
+      sleep 1
+    done
+  done
+}
+start() {
+  stop
+  # Started again after 5 seconds if it ever exits.
+  ( while :; do /usr/bin/node $D/pad.js >$P.log 2>&1 & echo $! >$P.pid; wait $!; sleep 5; done ) </dev/null >/dev/null 2>&1 &
+  echo $! >$P.loop
+}
+status() {
+  if kill -0 "$(cat $P.pid 2>/dev/null)" 2>/dev/null; then echo running; else echo stopped; fi
+  tail -15 $P.log 2>/dev/null
+}
+
+case "$1" in
+  start) start ;;
+  stop) stop ;;
+  status) status ;;
+  ok)
+    case "$2" in
+      [Aa]) echo A >$D/ok-button ;;
+      [Bb]) echo B >$D/ok-button ;;
+      *) echo "usage: ctl ok A|B" >&2; exit 2 ;;
+    esac
+    start; sleep 2; status ;;
+  *) echo "usage: ctl start | stop | status | ok A|B" >&2; exit 2 ;;
+esac

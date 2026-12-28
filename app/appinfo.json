@@ -1,0 +1,15 @@
+{
+  "id": "io.github.techconcert.gamepadremote",
+  "version": "@VERSION@",
+  "vendor": "techconcert",
+  "type": "web",
+  "main": "index.html",
+  "title": "Gamepad Remote",
+  "appDescription": "Use a USB gamepad as the TV remote",
+  "icon": "icon80.png",
+  "largeIcon": "icon130.png",
+  "iconColor": "#14213a",
+  "bgColor": "#14213a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

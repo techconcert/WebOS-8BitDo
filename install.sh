@@ -39,24 +39,6 @@ esac
 SRC=$(cd "$(dirname "$0")" && pwd)/src
 echo "Installing on $TV, with $OK as OK ..."
 
-# One connection: the files arrive as a tar on stdin, and this runs on the TV.
-REMOTE='
-D=/var/lib/webosbrew/pad-remote
-H=/var/lib/webosbrew/init.d/60-pad-remote
-fail() { echo "Not installed: $1" >&2; exit 1; }
-[ -d /var/lib/webosbrew ] || fail "no Homebrew Channel found on this TV"
-[ -x /usr/bin/node ] || fail "no /usr/bin/node on this TV"
-grep -q "LGE RCU" /proc/bus/input/devices || fail "this TV has no LGE RCU input to send keys to"
-rm -rf $D.new && mkdir -p $D.new /var/lib/webosbrew/init.d || fail "could not write to the TV"
-tar -xof - -C $D.new && [ -s $D.new/pad.js ] && [ -s $D.new/ctl ] || fail "the files did not arrive"
-echo "$OK" >$D.new/ok-button
-[ -x $D/ctl ] && $D/ctl stop
-rm -rf $D && mv $D.new $D || fail "could not put the files in place"
-printf "#!/bin/sh\n[ -x $D/ctl ] && $D/ctl start\nexit 0\n" >$H
-chmod +x $D/ctl $H
-$D/ctl start
-sleep 4
-$D/ctl status
-'
-COPYFILE_DISABLE=1 tar --format=ustar -cf - -C "$SRC" pad.js ctl |
-  ssh "root@$TV" "OK=$OK; $REMOTE"
+# One connection: the files arrive as a tar on stdin, and setup.sh runs on the TV.
+COPYFILE_DISABLE=1 tar --format=ustar -cf - -C "$SRC" pad.js ctl version setup.sh |
+  ssh "root@$TV" "T=/tmp/pad-remote-setup; rm -rf \$T; mkdir -p \$T && tar -xof - -C \$T && sh \$T/setup.sh $OK; r=\$?; rm -rf \$T; exit \$r"

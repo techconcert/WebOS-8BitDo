@@ -1,0 +1,47 @@
+/* For the TV's own browser, which on webOS 4 is Chromium 53: no grid, no flex gap. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #14213a; color: #eef2f8; }
+body { font-family: "LG Smart UI", "Museo Sans", "Noto Sans", Arial, sans-serif; font-size: 32px; line-height: 1.35; }
+#page { width: 1920px; height: 1080px; padding: 70px 100px 60px; display: flex; flex-direction: column; }
+
+header { display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font-size: 60px; font-weight: 700; line-height: 1.1; }
+#status { color: #b9c6db; }
+#dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; margin-right: 16px; background: #6d7f9d; }
+#dot.on { background: #5fd38d; }
+
+main { flex: 1; display: flex; align-items: center; }
+#picture { width: 820px; }
+#picture svg { display: block; width: 760px; height: 640px; }
+#options { flex: 1; padding-left: 60px; }
+h2 { font-size: 30px; font-weight: 400; color: #b9c6db; margin: 0 0 14px; }
+.row { display: flex; margin-bottom: 34px; }
+
+button { font: inherit; color: inherit; border: 4px solid transparent; border-radius: 16px; outline: none; cursor: pointer; }
+.choice { flex: 1; min-height: 124px; padding: 14px 28px; text-align: left; font-size: 36px; font-weight: 700; background: #223354; }
+.choice + .choice { margin-left: 24px; }
+.choice small { display: block; font-size: 26px; font-weight: 400; color: #b9c6db; }
+.choice.picked { background: #ffc74a; color: #14213a; }
+.choice.picked small { color: #3d3a2a; }
+button:focus { border-color: #fff; box-shadow: 0 0 0 6px #14213a, 0 0 0 10px #fff; }
+
+table { border-collapse: collapse; width: 100%; font-size: 28px; }
+th, td { text-align: left; font-weight: 400; padding: 7px 0; }
+th { width: 45%; color: #b9c6db; }
+
+footer { display: flex; align-items: center; min-height: 100px; }
+.action { height: 92px; padding: 0 56px; font-size: 36px; font-weight: 700; background: #eef2f8; color: #14213a; white-space: nowrap; }
+.action + .action { margin-left: 28px; }
+.action.quiet { background: #223354; color: #eef2f8; }
+.action.busy { opacity: .55; }
+.hidden { display: none; }
+#message { flex: 1; margin-left: 44px; color: #eef2f8; font-size: 30px; }
+#message.bad { color: #ffb3a7; }
+
+/* The picture */
+.pad-circle { fill: #223354; }
+.pad-circle.ok { fill: #ffc74a; }
+.pad-circle.back { fill: #eef2f8; }
+.pad-letter { font-size: 92px; font-weight: 700; fill: #8798b5; text-anchor: middle; }
+.ok-letter, .back-letter { fill: #14213a; }
+.pad-tag { font-size: 40px; font-weight: 700; fill: #eef2f8; }

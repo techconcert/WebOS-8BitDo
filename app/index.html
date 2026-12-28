@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gamepad Remote</title>
+<meta name="viewport" content="width=1920">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="page">
+  <header>
+    <h1>Gamepad Remote</h1>
+    <p id="status"><i id="dot"></i><span id="status-text">Checking the TV…</span></p>
+  </header>
+
+  <main>
+    <section id="picture">
+      <svg viewBox="0 0 760 640" aria-hidden="true">
+        <g id="face"></g>
+      </svg>
+    </section>
+
+    <section id="options">
+      <h2 id="style-label">Your controller</h2>
+      <div class="row" role="group" aria-labelledby="style-label">
+        <button class="choice" data-style="xbox">Xbox style<small>A at the bottom</small></button>
+        <button class="choice" data-style="nintendo">Nintendo style<small>A on the right</small></button>
+      </div>
+      <h2 id="ok-label">OK button</h2>
+      <div class="row" role="group" aria-labelledby="ok-label">
+        <button class="choice" data-ok="A">A<small id="where-a"></small></button>
+        <button class="choice" data-ok="B">B<small id="where-b"></small></button>
+      </div>
+      <table>
+        <tr><th>D-pad, left stick</th><td>Move</td></tr>
+        <tr><th>Home</th><td>Home screen</td></tr>
+        <tr><th>L1 / R1</th><td>Volume down / up</td></tr>
+        <tr><th>L2 / R2</th><td>Rewind / fast forward</td></tr>
+        <tr><th>Start</th><td>Settings</td></tr>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    <button id="apply" class="action">Install</button>
+    <button id="remove" class="action quiet">Remove</button>
+    <p id="message" role="status"></p>
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -110,6 +110,16 @@ function isPad(e) { // has button 304 (A), and is not one of LG's own
   return ((parseInt(w[9] || '0', 16) >>> 16) & 1) === 1;
 }
 function scan() { events().forEach(function (e) { if (!pads[e] && isPad(e)) open(e, nameOf(e)); }); }
+// Installed by the TV app: removes itself once that app has been gone for 5
+// minutes, which an update of the app never takes.
+var appDir = rd(__dirname + '/app-dir'), missing = 0;
+function checkApp() {
+  missing = fs.existsSync(appDir) ? 0 : missing + 1;
+  if (missing < 5) return;
+  log('app uninstalled, removing');
+  cp.spawn('/bin/sh', [__dirname + '/ctl', 'remove'], { detached: true, stdio: 'ignore' }).unref();
+}
+if (appDir) setInterval(checkApp, 60000);
 function bye() { releaseAll(); Object.keys(pads).forEach(function (e) { pads[e].kill('SIGKILL'); }); process.exit(0); }
 process.on('SIGTERM', bye); process.on('SIGHUP', function () {});
 log('started, OK is ' + (okIsB ? 'B' : 'A')); ask(); scan(); setInterval(scan, 2000);

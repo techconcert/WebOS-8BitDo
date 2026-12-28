@@ -20,7 +20,7 @@ X, Y, Select and the right stick do nothing.
 
 ### A or B for OK?
 
-Controllers put A and B in different places, so the installer asks which one should be OK.
+Controllers put A and B in different places, so you choose which one should be OK.
 
 | Your controller | Choose A | Choose B |
 | :-- | :-- | :-- |
@@ -31,45 +31,53 @@ The choice goes by the button code the pad sends: 304 for A, 305 for B. Some pad
 
 ## What you need
 
-- A rooted LG TV with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), and SSH switched on in its settings. Restart the TV after switching SSH on.
+- A rooted LG TV with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), with **Root status** shown as `ok` in its settings.
 - A gamepad that the TV sees as a standard gamepad. This was made with an 8BitDo in **D-input** mode on its USB dongle, plugged into the TV.
-- A Mac or Linux computer on the same network (on Windows, use WSL).
 
-Setting up an SSH key first saves typing the TV's password:
+## Install on the TV
+
+![The Gamepad Remote app, with the controller style and OK button to choose](docs/app.png)
+
+1. In the Homebrew Channel, open **Settings**, choose **Add repository**, and enter:
+
+   ```
+   https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/repo.json
+   ```
+
+2. Go back to the app list, open **Gamepad Remote** and press **Install**.
+3. Open **Gamepad Remote**, pick your controller style and OK button, and press **Install**.
+
+The helper then starts by itself whenever the TV restarts. Open the app again to swap OK and Back, or to remove the helper.
+
+**To skip typing the address on the TV**, with SSH on, run this on a computer. It opens the Homebrew Channel with the address filled in:
 
 ```bash
-ssh-copy-id root@<tv-ip>
+ssh root@<tv-ip> "luna-send -n 1 luna://com.webos.applicationManager/launch '{\"id\":\"org.webosbrew.hbchannel\",\"params\":{\"launchMode\":\"addRepository\",\"url\":\"https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/repo.json\"}}'"
 ```
 
-## Install
+**To update,** install the new version in the Homebrew Channel, then open the app and press **Update**.
+
+**To remove it,** press **Remove** in the app, then uninstall the app. If you only uninstall the app, the helper removes itself about 5 minutes later.
+
+## Install from a computer instead
+
+This needs a Mac or Linux computer on the same network (on Windows, use WSL), and SSH switched on in the Homebrew Channel. Restart the TV after switching SSH on.
 
 ```bash
+ssh-copy-id root@<tv-ip>     # once, so you don't have to type the TV's password
 git clone https://github.com/techconcert/WebOS-8BitDo.git
 cd WebOS-8BitDo
 ./install.sh <tv-ip>
 ```
 
-It asks whether A or B is OK. To skip the question:
+It asks whether A or B is OK. To skip the question, add `--ok A` or `--ok B`. It should end with `running`, and a line with `pad:` if the gamepad is awake.
 
-```bash
-./install.sh <tv-ip> --ok B
-```
-
-It should end with `running`, and a line starting with `pad:` if the gamepad is awake. The helper starts by itself whenever the TV restarts. Run the installer again to update it.
-
-**To swap OK and Back later:**
+Swap OK and Back later, or remove it:
 
 ```bash
 ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl ok A
-```
-
-## Remove
-
-```bash
 ./uninstall.sh <tv-ip>
 ```
-
-This stops the helper and deletes everything the installer added.
 
 ## How it works
 
@@ -96,7 +104,7 @@ The front app is checked only when you press something, and the answer is reused
 | Home | 316 | Home | 125 |
 | D-pad | axes 16, 17 | Up, down, left, right | 103, 108, 105, 106 |
 
-To change a button, edit `KEYS` in `src/pad.js` and run the installer again. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
+To change a button, edit `KEYS` in `src/pad.js` and install it again from the computer. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
 
 ### What it puts on the TV
 
@@ -105,6 +113,7 @@ To change a button, edit `KEYS` in `src/pad.js` and run the installer again. To 
 | `/var/lib/webosbrew/pad-remote/pad.js` | The helper. Runs on the TV's own Node.js |
 | `/var/lib/webosbrew/pad-remote/ctl` | Starts, stops and checks it |
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
+| `/var/lib/webosbrew/pad-remote/version`, `app-dir` | Its version, and the app that installed it, if one did |
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |
 | `/tmp/pad-remote.*` | Log and process IDs. Cleared when the TV restarts |
 
@@ -112,7 +121,7 @@ None of LG's own files are changed. The helper runs as root, which it needs to r
 
 ## Compatibility
 
-Written for **webOS 4.4.3** with an 8BitDo pad in D-input mode. The button codes were read from that pad on that TV. The rest was tested with a simulated gamepad on the same Node.js version as the TV (0.12.2).
+Written for **webOS 4.4.3** with an 8BitDo pad in D-input mode. The button codes were read from that pad on that TV. The helper was tested with a simulated gamepad on the same Node.js version as the TV (0.12.2), and the app in a desktop browser. Neither has been confirmed on a real TV yet.
 
 Other versions are untested:
 
@@ -130,11 +139,20 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl status
 | Problem | Try |
 | :-- | :-- |
 | No `pad:` line | Wake the pad, and check the dongle is in the **TV**. The pad must be in a mode the TV sees as a gamepad, such as D-input |
-| OK and Back are swapped | `ctl ok A` or `ctl ok B` |
+| OK and Back are swapped | Pick the other OK button in the app, or use `ctl ok A` or `ctl ok B` |
 | One press counts twice in an app | That app reads the gamepad itself. Add its ID to `GAMES` |
 | Buttons do nothing right after a game | Wait a few seconds and press again |
 | `Connection refused` | Switch SSH on in the Homebrew Channel, then restart the TV fully |
 | The pad won't turn the TV on | The helper only runs while the TV is on. Use Wake-on-LAN from a phone |
+
+## Building the app
+
+```bash
+npm install -g @webos-tools/cli
+scripts/build.py
+```
+
+This packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both.
 
 ## Credits
 

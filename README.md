@@ -71,6 +71,8 @@ The helper then starts by itself whenever the TV restarts. Open the app again to
 ssh root@<tv-ip> "luna-send -n 1 luna://com.webos.applicationManager/launch '{\"id\":\"org.webosbrew.hbchannel\",\"params\":{\"launchMode\":\"addRepository\",\"url\":\"https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/repo.json\"}}'"
 ```
 
+The app checks GitHub for a newer version each time it opens, and shows a **Get** button when there is one. That opens the Homebrew Channel.
+
 **To update,** install the new version in the Homebrew Channel, then open the app and press **Update**.
 
 **To remove it,** press **Remove** in the app, then uninstall the app. If you only uninstall the app, the helper removes itself about 5 minutes later.
@@ -135,7 +137,7 @@ To change a button, edit `KEYS` in `src/pad.js` (or `POWER_BUTTON` for the on/of
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |
 | `/tmp/pad-remote.*` | Log and process IDs. Cleared when the TV restarts |
 
-None of LG's own files are changed. The helper runs as root, which it needs to read and write input devices. It makes no network connections.
+None of LG's own files are changed. The helper runs as root, which it needs to read and write input devices. It makes no network connections. The app makes one, to read `repo.json` on GitHub when it opens.
 
 ## Compatibility
 

@@ -71,6 +71,34 @@
     $('face').innerHTML = html;
   }
 
+  // The newest version in the catalog on GitHub, if it is newer than this one.
+  var CATALOG = 'https://raw.githubusercontent.com/techconcert/WebOS-8BitDo/main/repo.json';
+  var newer = '';
+  function isNewer(a, b) {
+    a = a.split('.'); b = b.split('.');
+    for (var i = 0; i < 3; i++) if (+a[i] !== +b[i]) return +a[i] > +b[i];
+    return false;
+  }
+  function checkUpdate() { // says nothing if the TV is offline
+    var x = new XMLHttpRequest();
+    x.onload = function () {
+      var v = '';
+      try { v = JSON.parse(x.responseText).packages[0].manifest.version; } catch (e) {}
+      if (!/^\d+\.\d+\.\d+$/.test(v) || !isNewer(v, VERSION)) return;
+      newer = v;
+      draw();
+    };
+    x.open('GET', CATALOG + '?' + Date.now());
+    x.timeout = 15000;
+    x.send();
+  }
+  function openStore() {
+    say('Opening the Homebrew Channel. Refresh its list, then update Gamepad Remote there.');
+    root("luna-send -n 1 luna://com.webos.applicationManager/launch '{\"id\":\"org.webosbrew.hbchannel\"}'", function (r) {
+      if (r.error) say('Open the Homebrew Channel to get version ' + newer + '.', true);
+    });
+  }
+
   function draw() {
     face();
     all('[data-style]').forEach(function (b) { pick(b, b.getAttribute('data-style') === style); });
@@ -82,9 +110,10 @@
     $('status-text').textContent = !tv.installed ? 'Not installed'
       : !tv.running ? 'Installed, but not running'
       : tv.pad ? 'On, using ' + tv.pad : 'On, waiting for a gamepad';
-    if (!busy) $('apply').textContent = !tv.installed ? 'Install' : !tv.running ? 'Start again' : 'Update';
-    $('apply').classList.toggle('hidden', current() && !busy);
+    if (!busy) $('apply').textContent = !tv.installed ? 'Install' : !tv.running ? 'Start again' : !current() ? 'Update' : 'Get ' + newer;
+    $('apply').classList.toggle('hidden', current() && !busy && !newer);
     $('remove').classList.toggle('hidden', !tv.installed);
+    if (newer && current() && !busy && !$('message').textContent) say('Version ' + newer + ' is available.');
     // What the gamepad's buttons do right now.
     $('hint').classList.toggle('hidden', !tv.running || !tv.pad || busy);
     $('hint-ok').textContent = tv.ok;
@@ -161,7 +190,8 @@
   all('[data-ok]').forEach(function (b) {
     b.onclick = function () { swap(b.getAttribute('data-ok')); };
   });
-  $('apply').onclick = apply;
+  // An update that is already on the TV comes before one that is not.
+  $('apply').onclick = function () { if (newer && current()) { if (!busy) openStore(); } else apply(); };
   $('remove').onclick = remove;
   // Only when the pointer itself moved, not when a button slid under it.
   var at = '';
@@ -200,5 +230,6 @@
   draw();
   $('apply').focus();
   refresh();
+  checkUpdate();
   setInterval(function () { if (!busy && !document.hidden) refresh(); }, 5000);
 })();

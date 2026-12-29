@@ -221,11 +221,11 @@ function mouseSend(text) {
 // A key hides the TV's pointer, which then comes back in the center of the
 // screen. So this remembers where it was, and puts it back by way of the top
 // left corner, which it can't pass: that works wherever the TV has left it.
-var WIDTH = 1920, HEIGHT = 1080, at = { x: WIDTH / 2, y: HEIGHT / 2 }, lost = true, backTimer = null;
+var WIDTH = 1920, HEIGHT = 1080, at = { x: WIDTH / 2, y: HEIGHT / 2 }, lost = true, backTimers = [];
 function moveText(dx, dy) { return 'type:move\ndx:' + dx + '\ndy:' + dy + '\ndown:0\n\n'; }
 function putBack() {
   if (!lost && now() - movedAt < SHOWN_MS) return;
-  if (mouseSend(moveText(-4000, -4000)) && mouseSend(moveText(at.x, at.y))) lost = false;
+  if (mouseSend(moveText(-4000, -4000)) && mouseSend(moveText(at.x, at.y))) lost = false; // else connecting
 }
 function movePointer(dx, dy) {
   putBack();
@@ -235,12 +235,18 @@ function movePointer(dx, dy) {
   movedAt = now();
 }
 function keySent(value) {
-  if (value === 1) { lost = true; clearTimeout(backTimer); }
+  if (value === 1) lost = true;
+  else if (value === 0) settle();
+}
+// The TV also moves its pointer to the center when a gamepad button is let go,
+// even one that sent no key. How soon isn't known, so this puts it back 3 times.
+function settle() {
+  backTimers.forEach(clearTimeout);
+  lost = true;
   // The D-pad has ended pointing by now, so after that the pointer stays hidden.
-  else if (value === 0 && pointing()) {
-    clearTimeout(backTimer);
-    backTimer = setTimeout(function () { if (pointing() && !off && !paused()) putBack(); }, 200);
-  }
+  backTimers = !pointing() ? [] : [40, 200, 500].map(function (ms) {
+    return setTimeout(function () { if (pointing() && !off && !paused()) { lost = true; putBack(); } }, ms);
+  });
 }
 function mouseClose() { clearTimeout(mouseIdle); if (mouse) mouse.destroy(); mouse = null; }
 function pointing() { return !!mouse && now() - movedAt < POINTER_MS; }
@@ -310,6 +316,7 @@ function open(e, name) {
       if (n === HOME_BUTTON) { clearTimeout(homeTimer); homeTimer = null; }
       powerButton(0, n);
       lift(e + 'b' + n, isDown);
+      settle();
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
     } else if (t === 3 && (n === 0 || n === 1 || n === rx || n === ry)) {

@@ -40,7 +40,7 @@ Updates keep your choices. Removing the helper deletes them.
 
 Push the stick a little to aim, or all the way to cross the screen. For 15 seconds after it moves, OK clicks where the pointer is. After that, or once you use the D-pad, OK is the normal OK button again.
 
-The TV hides the pointer when a button is pressed, then shows it again in the center. The helper remembers where it was and puts it back.
+The TV moves the pointer to the center when a gamepad button is pressed and let go. The helper remembers where it was and puts it back.
 
 The pointer only works in apps that work with a Magic Remote's pointer. Like the other buttons, it's off while a game is open.
 

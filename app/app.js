@@ -91,6 +91,8 @@
     if (code === CODES.a || code === CODES.b) return (code === CODES.a) === (ok === 'A') ? 'ok' : 'back';
     return changed()[code] ? changed()[code].job : DEFAULTS[code] || 'none';
   }
+  var STICK_JOBS = [['arrows', 'Move'], ['pointer', 'Pointer'], ['none', 'Nothing']];
+  function stickJob(side) { return changed()[side] ? changed()[side].job : side === 'left' ? 'arrows' : 'pointer'; }
   function jobName(job) { return JOBS.filter(function (j) { return j[0] === job; })[0][1]; }
   function nameOf(place) { return NAMES[place] || place.toUpperCase(); }
 
@@ -108,8 +110,8 @@
     function rect(x, y, w, h, r) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '"></rect>'; }
     // side: end (left of the picture), start (right), middle (above and below)
     function label(job, name, x, y, side, line, oneLine) {
-      if (!job) return;
-      var what = job === 'move' ? 'Move' : job === 'screen' ? 'Screen off' : jobName(job), tint = job === 'ok' ? ' ok' : '';
+      if (!job || job === 'none') return;
+      var what = job === 'arrows' ? 'Move' : job === 'pointer' ? 'Pointer' : job === 'screen' ? 'Screen off' : jobName(job), tint = job === 'ok' ? ' ok' : '';
       labels += '<polyline class="lead" points="' + line + '"></polyline>';
       if (oneLine) labels += '<text x="' + x + '" y="' + y + '" text-anchor="' + side + '"><tspan class="name">' + name + '</tspan> <tspan class="job' + tint + '" dx="6">' + what + '</tspan></text>';
       else labels += '<text class="name" x="' + x + '" y="' + (y - 14) + '" text-anchor="' + side + '">' + name + '</text><text class="job' + tint + '" x="' + x + '" y="' + (y + 14) + '" text-anchor="' + side + '">' + what + '</text>';
@@ -124,11 +126,12 @@
     behind = shapes + '<path class="body" d="M380 215C320 207 285 235 268 290C240 380 200 520 212 605C222 665 280 668 318 622C350 580 375 548 420 545L660 545C705 548 730 580 762 622C800 668 858 665 868 605C880 520 840 380 812 290C795 235 760 207 700 215L620 224L460 224Z"></path>';
     shapes = '';
     // Sticks and D-pad: moving is fixed, a click of a stick is a button.
-    label('move', 'Left stick', 195, 312, 'end', '205,308 318,316');
+    label(stickJob('left'), 'Left stick', 195, 312, 'end', '205,308 318,316');
     label(key('l3', circle(365, 320, 44), 365, 327, 'L3', 1), 'L3, click', 195, 392, 'end', '205,388 332,350');
     label(key('r3', circle(630, 440, 44), 630, 447, 'R3', 1), 'R3, click', 885, 496, 'start', '875,492 674,444');
+    label(stickJob('right'), 'Right stick', 885, 572, 'start', '875,568 666,466');
     shapes += '<path class="b on" d="M432 388h36v34h34v36h-34v34h-36v-34h-34v-36h34z"></path>';
-    label('move', 'D-pad', 195, 476, 'end', '205,472 398,442');
+    label('arrows', 'D-pad', 195, 476, 'end', '205,472 398,442');
     // The four on the right. X or Y on the left is reached between its neighbours.
     [['top', 715, 270, 286, '742,270 875,279'], ['left', 665, 320, 332, '689,308 738,295 800,284 875,325'],
       ['right', 765, 320, 378, '792,322 875,371'], ['bottom', 715, 370, 424, '742,372 875,417']].forEach(function (p) {
@@ -169,9 +172,10 @@
       if (mine !== asked || view !== 'listen') return;
       var press = (/press=(\w*)/.exec(r.out || '') || [])[1];
       if (/^\d+$/.test(press || '')) { view = 'main'; return edit(+press); }
+      if (press === 'left' || press === 'right') { view = 'main'; return editStick(press); }
       show('main'); $('change').focus();
       if (r.error) say(r.error, true);
-      else say(press === 'move' ? 'The D-pad and left stick always move.' : 'No button was pressed.');
+      else say(press === 'move' ? 'The D-pad always moves.' : 'No button was pressed.');
     });
   }
   function pick(title, items, picked, chosen) {
@@ -204,13 +208,22 @@
   }
   function pickJob(code, place) {
     pick(nameOf(place) + ' does', JOBS, jobOf(code), function (job) {
-      busy = true; say('Saving…');
-      root(CTL + ' set ' + code + ' ' + job + ' ' + place, function (r) {
-        refresh(function () {
-          busy = false; show('main'); $('change').focus();
-          if (r.error) say(r.error, true);
-          else say(nameOf(place) + ': ' + jobName(job) + '.');
-        });
+      save(code + ' ' + job + ' ' + place, nameOf(place) + ': ' + jobName(job) + '.');
+    });
+  }
+  function editStick(side) {
+    var name = side === 'left' ? 'Left stick' : 'Right stick';
+    say('');
+    pick(name + ' does', STICK_JOBS, stickJob(side), function (job) {
+      save(side + ' ' + job, name + ': ' + STICK_JOBS.filter(function (j) { return j[0] === job; })[0][1] + '.');
+    });
+  }
+  function save(what, done) {
+    busy = true; say('Saving…');
+    root(CTL + ' set ' + what, function (r) {
+      refresh(function () {
+        busy = false; show('main'); $('change').focus();
+        if (r.error) say(r.error, true); else say(done);
       });
     });
   }
@@ -259,6 +272,7 @@
     if (!busy) $('apply').textContent = !tv.installed ? 'Install' : !tv.running ? 'Start again' : !current() ? 'Update' : 'Get ' + newer;
     $('apply').classList.toggle('hidden', current() && !busy && !newer);
     $('remove').classList.toggle('hidden', !tv.installed || view !== 'main');
+    $('exit').classList.toggle('hidden', view !== 'main');
     if (view !== 'main') $('apply').classList.add('hidden');
     $('reset').classList.toggle('hidden', !Object.keys(tv.buttons).length);
     if (newer && current() && !busy && !$('message').textContent) say('Version ' + newer + ' is available.');
@@ -280,7 +294,7 @@
 
   function work(button, label, command, success) {
     busy = true; disarm();
-    var before = 'Remove';
+    var before = 'Uninstall';
     button.textContent = label; button.classList.add('busy'); say('');
     root(command, function (r) {
       refresh(function () {
@@ -319,7 +333,7 @@
       });
     });
   }
-  // Remove and Reset ask for a second press.
+  // Uninstall and Reset ask for a second press.
   function disarm() { if (armed) { clearTimeout(armed.timer); armed.text.textContent = armed.was; armed = null; } }
   function sure(text, label, question) {
     if (armed && armed.text === text) { disarm(); return true; }
@@ -329,9 +343,9 @@
     return false;
   }
   function remove() {
-    if (busy || !tv || !sure($('remove'), 'Yes, remove', 'Your gamepad will stop working as a remote. Press again to remove it.')) return;
-    work($('remove'), 'Removing…', CTL + ' remove', function () {
-      say('Removed. You can uninstall this app in the Homebrew Channel.');
+    if (busy || !tv || !sure($('remove'), 'Yes, uninstall', 'Your gamepad will stop working as a remote. Press again to uninstall.')) return;
+    work($('remove'), 'Uninstalling…', CTL + ' remove', function () {
+      say('Uninstalled. To delete this app too, use the Homebrew Channel.');
     });
   }
   function reset() {
@@ -354,6 +368,12 @@
   // An update that is already on the TV comes before one that is not.
   $('apply').onclick = function () { if (newer && current()) { if (!busy) openStore(); } else apply(); };
   $('remove').onclick = remove;
+  // Closes this app, which frees its memory. The helper carries on without it.
+  $('exit').onclick = function () {
+    if (busy) return;
+    window.close();
+    setTimeout(function () { root("luna-send -n 1 luna://com.webos.applicationManager/closeByAppId '{\"id\":\"io.github.techconcert.gamepadremote\"}'", function () {}); }, 1000);
+  };
   $('change').onclick = change;
   $('reset').onclick = reset;
   // Only when the pointer itself moved, not when a button slid under it.
@@ -370,7 +390,7 @@
   function rows() {
     if (view === 'listen') return [];
     if (view === 'pick') return all('.pick-row').map(function (r) { return [].slice.call(r.children); });
-    return [all('[data-style]'), all('[data-ok]'), [$('change'), $('reset')], [$('apply'), $('remove')]];
+    return [all('[data-style]'), all('[data-ok]'), [$('change'), $('reset')], [$('apply'), $('remove'), $('exit')]];
   }
   function shown(b) { return !b.classList.contains('hidden'); }
   function visible(b) { return b.offsetWidth > 0; }
@@ -391,7 +411,11 @@
     var r = -1, c = 0, list = rows();
     list.forEach(function (row, i) { var j = row.indexOf(document.activeElement); if (j >= 0) { r = i; c = j; } });
     if (!list.length) return;
-    if (r < 0) { r = 0; c = 0; } else if (k === 37) c = 0; else if (k === 39) c = 1;
+    if (r < 0) { r = 0; c = 0; } else if (k === 37 || k === 39) { // past any that are hidden
+      var to = c;
+      do { to += k === 37 ? -1 : 1; } while (list[r][to] && !shown(list[r][to]));
+      if (list[r][to]) c = to;
+    }
     else do { r += k === 38 ? -1 : 1; } while (list[r] && !list[r].filter(shown).length);
     if (!list[r]) return;
     var b = list[r][c]; if (!b || !shown(b)) b = list[r].filter(shown)[0];

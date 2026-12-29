@@ -12,6 +12,7 @@ Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, ev
 | Gamepad | TV |
 | :-- | :-- |
 | D-pad or left stick | Move. Hold to repeat |
+| Right stick | Moves the TV's on-screen pointer, like a Magic Remote. OK clicks |
 | **A** or **B**, your choice | OK. The other one is Back |
 | Home | Home screen |
 | L1 / R1 | Volume down / up |
@@ -21,18 +22,25 @@ Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, ev
 | R3, held for 3 seconds | Turns the TV off for real. The gamepad can't turn it back on |
 | Home, held for 2 seconds in a game app | Opens the TV's home bar over the game |
 
-These are the jobs to begin with. X, Y, Select and L3 have none, and moving the right stick does nothing.
+These are the jobs to begin with. X, Y, Select and L3 have none.
 
 ### Choosing what each button does
 
 In the **Gamepad Remote** app, choose **Change button**, press the button on the gamepad, then pick its job. The picture shows what every button does. **Reset** brings the usual jobs back.
 
 - **Jobs:** Home screen, Settings, Inputs, volume up and down, Mute, Screen off / on, Play, Pause, Rewind, Fast forward, channel up and down, OK, Back, or nothing.
-- **A and B** are always OK and Back, either way round, and the D-pad and left stick always move. So you can't lock yourself out.
+- **Sticks:** each one can move, be the pointer, or do nothing. Choose **Change button**, then push the stick.
+- **A and B** are always OK and Back, either way round, and the D-pad always moves. So you can't lock yourself out.
 - **Extra buttons,** such as L4, R4 or more buttons in the center, work if the gamepad sends a code of its own for them. The app asks where the button is the first time. Many gamepads instead make them copies of other buttons, and then they do what that button does.
-- **While the app is open,** only the D-pad, left stick, A and B do anything, so trying a button never leaves the app or changes something. The press that chooses a button does nothing else, even for A and B.
+- **While the app is open,** only the D-pad, sticks, A and B do anything, so trying a button never leaves the app or changes something. The press that chooses a button does nothing else, even for A and B.
 
 Updates keep your choices. Removing the helper deletes them.
+
+### The pointer
+
+Push the stick a little to aim, or all the way to cross the screen. For 5 seconds after it moves, OK clicks where the pointer is. After that, or once you use the D-pad, OK is the normal OK button again.
+
+The pointer only works in apps that work with a Magic Remote's pointer. Like the other buttons, it's off while a game is open.
 
 ### Turning the TV off and on
 
@@ -76,7 +84,7 @@ The choice goes by the button code the pad sends: 304 for A, 305 for B. Some pad
 2. Go back to the app list, open **Gamepad Remote** and press **Install**.
 3. Open **Gamepad Remote**, pick your controller style and OK button, and press **Install** there too.
 
-The helper then starts by itself whenever the TV restarts. Open the app again to swap OK and Back, or to remove the helper. A swap takes effect straight away, and the bottom of the screen shows which button to press.
+The helper then starts by itself whenever the TV restarts. **Exit** closes the app and leaves the helper running. Open the app again to change the buttons, or to uninstall the helper. A swap takes effect straight away, and the bottom of the screen shows which button to press.
 
 **To skip typing the address on the TV**, with SSH on, run this on a computer. It opens the Homebrew Channel with the address filled in:
 
@@ -88,7 +96,7 @@ The app checks GitHub for a newer version each time it opens, and shows a **Get*
 
 **To update,** install the new version in the Homebrew Channel, then open the app and press **Update**.
 
-**To remove it,** press **Remove** in the app, then uninstall the app. If you only uninstall the app, the helper removes itself about 5 minutes later.
+**To remove it,** press **Uninstall** in the app, then uninstall the app itself in the Homebrew Channel. If you only uninstall the app, the helper removes itself about 5 minutes later.
 
 ## Install from a computer instead
 
@@ -119,6 +127,7 @@ gamepad -> /dev/input/eventN -> pad.js -> "LGE RCU" input -> webOS and its apps
 1. **Finding the pad.** Every 2 seconds, `pad.js` looks through the TV's input devices for one that has button 304 (A) and isn't one of LG's own. You can plug the dongle in, or wake the pad, at any time.
 2. **Reading it.** It reads the raw Linux input events from that device: buttons, the D-pad (axes 16 and 17) and the left stick (axes 0 and 1, with a dead zone).
 3. **Sending remote keys.** It writes the matching key to `LGE RCU`, the TV's own remote input, so webOS handles it like a remote press. Presses and releases are passed on separately, so long presses work, and it repeats the arrows and volume while they are held.
+   The pointer is different: its moves and clicks go to webOS's network input service, the one LG's phone remote uses.
 4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The game still gets every press, because the helper only listens to the pad and never takes it over.
 5. **Getting out of a game.** Holding Home for 2 seconds opens the home bar and unpauses the helper until about 8 seconds pass without a press. The game sees these presses too.
 
@@ -140,6 +149,7 @@ These are the usual jobs. The app changes them, or from a computer, with the but
 
 ```bash
 ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl set 317 mute
+ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl set right pointer   # or arrows, none
 ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
 ```
 
@@ -181,6 +191,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl status
 | :-- | :-- |
 | No `pad:` line | Wake the pad, and check the dongle is in the **TV**. The pad must be in a mode the TV sees as a gamepad, such as D-input |
 | OK and Back are swapped | Pick the other OK button in the app, or use `ctl ok A` or `ctl ok B` |
+| The pointer doesn't show or move | Run `ctl status` and look for a line with `pointer:`. This TV may not offer it |
 | One press counts twice in an app | That app reads the gamepad itself. Add its ID to `GAMES` |
 | Buttons do nothing right after a game | Wait a few seconds and press again |
 | The app is stuck on "Checking the TV", or the Homebrew Channel can't install anything | Version 1.1 or 1.2 can cause this. Restart the TV, or run `ctl stop`, then install the newest version |
@@ -268,5 +279,5 @@ A few lines adapted from Glasshouse stay under its MIT license, which asks you t
 
 ## Credits
 
-- [Glasshouse](https://github.com/rorygallagher2024/glasshouse), whose research notes document LG's key codes and the `LGE RCU` input on webOS 4.4.3.
+- [Glasshouse](https://github.com/rorygallagher2024/glasshouse), whose research notes document LG's key codes, the `LGE RCU` input and the pointer's commands on webOS 4.4.3.
 - [webOS Gamepad Manager](https://github.com/lgeadriano-bot/webos-gamepad-manager), which does a similar job for Bluetooth gamepads.

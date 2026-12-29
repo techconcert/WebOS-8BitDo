@@ -1,5 +1,5 @@
 // Lets a USB gamepad act as the TV remote. Paused while a game app is in front.
-var fs = require('fs'), cp = require('child_process');
+var fs = require('fs'), cp = require('child_process'), net = require('net');
 var GAMES = /limelight|moonlight|retroarch|chiaki/i;
 var UP = 103, DOWN = 108, LEFT = 105, RIGHT = 106, HOME = 125;
 var PAUSE = 119, POWER = 116;
@@ -12,6 +12,7 @@ var KEYS = {
 };
 // L1/R1 L2/R2 Start Home R3. The buttons file changes these, a line each: code job place.
 var DEFAULTS = { 310: 'voldown', 311: 'volup', 312: 'rewind', 313: 'forward', 315: 'settings', 316: 'home', 318: 'screen' };
+var STICKS = { left: 'arrows', right: 'pointer' }; // or none; in the buttons file too
 var jobs = {};
 var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115, 402, 403];
 var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override = 0, homeTimer = null;
@@ -20,10 +21,11 @@ function rd(f) { try { return String(fs.readFileSync(f)).trim(); } catch (e) { r
 // The ok-button file holds A or B: the button that is OK. The other one is Back.
 function readButtons() {
   var okIsB = /^b/i.test(rd(__dirname + '/ok-button')), code;
-  jobs = {};
+  jobs = { left: STICKS.left, right: STICKS.right };
   for (code in DEFAULTS) jobs[code] = DEFAULTS[code];
   rd(__dirname + '/buttons').split('\n').forEach(function (l) {
     var w = l.split(' ');
+    if (STICKS[w[0]] && /^(arrows|pointer|none)$/.test(w[1])) jobs[w[0]] = w[1];
     if (/^\d+$/.test(w[0]) && (KEYS[w[1]] || /^(home|screen|none)$/.test(w[1]))) jobs[w[0]] = w[1];
   });
   jobs[A] = okIsB ? 'back' : 'ok';
@@ -184,18 +186,81 @@ function heard(what) {
     fs.unlinkSync(__dirname + '/listen');
   } catch (e) { log('listen: ' + e.message); }
 }
+// The TV's own pointer, moved the way LG's phone remote does: text commands to
+// a socket of its network input service, each after its length in 4 bytes.
+var TICK = 20, SPEED = 26; // ms, and pixels a tick with a stick held right over
+var POINTER_MS = 5000; // how long after moving OK still clicks: about as long as the pointer shows
+var mouse = null, mousePath = '', connecting = false, mouseFailed = 0, mouseIdle = null, movedAt = 0;
+function mouseSend(text) {
+  if (mouse) {
+    var b = new Buffer(4 + text.length);
+    b.writeUInt32BE(text.length, 0); b.write(text, 4, text.length, 'ascii');
+    mouse.write(b);
+    clearTimeout(mouseIdle); mouseIdle = setTimeout(mouseClose, 10000);
+    return true;
+  }
+  if (connecting || now() < mouseFailed) return false;
+  connecting = true;
+  function connect() {
+    var s = net.connect(mousePath);
+    s.on('connect', function () { connecting = false; mouse = s; mouseIdle = setTimeout(mouseClose, 10000); });
+    s.on('error', function (e) { mousePath = ''; failed(e.message); });
+    s.on('close', function () { if (mouse === s) mouse = null; });
+    s.resume();
+  }
+  function failed(why) { log('pointer: ' + why); connecting = false; mouse = null; mouseFailed = now() + 5000; }
+  if (mousePath) connect();
+  else luna('service.networkinput/getPointerInputSocket', {}, function (r) {
+    if (!/^\//.test(r.socketPath || '')) return failed('not offered by this TV');
+    mousePath = r.socketPath; connect();
+  });
+  return false;
+}
+function mouseClose() { clearTimeout(mouseIdle); if (mouse) mouse.destroy(); mouse = null; }
+function pointing() { return !!mouse && now() - movedAt < POINTER_MS; }
+// One for each gamepad: turns how far a stick is pushed into steps of the pointer.
+function Pointer() {
+  var x = 0, y = 0, dx = 0, dy = 0, timer = null, allowed = false;
+  function stop() { clearInterval(timer); timer = null; dx = dy = 0; }
+  function tick() {
+    if (off || listening || (allowed && paused())) return stop();
+    if (!allowed) return;
+    if (now() - fgAt > 2000) ask();
+    var far = Math.min(1, Math.sqrt(x * x + y * y)); // slow near the middle, for aiming
+    dx += x * far * SPEED; dy += y * far * SPEED;
+    var ix = Math.round(dx), iy = Math.round(dy);
+    if ((ix || iy) && mouseSend('type:move\ndx:' + ix + '\ndy:' + iy + '\ndown:0\n\n')) movedAt = now();
+    dx -= ix; dy -= iy;
+  }
+  this.stop = function () { x = y = 0; stop(); };
+  this.pushed = function () { return Math.sqrt(x * x + y * y) > 0.5; };
+  this.set = function (nx, ny) {
+    var still = x === 0 && y === 0;
+    if (Math.sqrt(nx * nx + ny * ny) < 0.15) return this.stop(); // the middle is never quite 0
+    x = nx; y = ny;
+    if (!still || off || listening) return;
+    allowed = false;
+    ifMenu(function () { allowed = true; }, true);
+    clearInterval(timer); timer = setInterval(tick, TICK);
+  };
+}
 var told = {};
 function unused(n) { if (!told[n]) { told[n] = 1; log('button ' + n + ' is not used'); } }
 
 function open(e, name) {
-  var rest = new Buffer(0), isDown = {}, dir = {}, wide = false;
+  var rest = new Buffer(0), isDown = {}, dir = {}, wide = /x-?box/i.test(name), pointer = new Pointer();
+  // The right stick is on axes 3 and 4, or 2 and 5 on pads without those, where 2 and 5 are not triggers.
+  var abs = parseInt(rd('/sys/class/input/' + e + '/device/capabilities/abs').split(/\s+/).pop(), 16) || 0;
+  var rx = (abs & 0x18) === 0x18 ? 3 : 2, ry = rx === 3 ? 4 : 5;
+  var at = { left: [0, 0], right: [0, 0] };
   var c = cp.spawn('cat', ['/dev/input/' + e]);
   pads[e] = c;
   log('pad: ' + e + ' ' + name);
   if (!off) luna('notification/createToast', { sourceId: 'com.webos.app.home', message: 'Gamepad remote ready' });
   function axis(n, d, neg, pos) {
-    if (dir[n] === d) return;
+    if ((dir[n] || 0) === d) return;
     var id = e + 'a' + n;
+    if (d) movedAt = 0; // the TV hides its pointer, so OK is OK again
     if (dir[n]) lift(id, isDown);
     dir[n] = d;
     if (d) press(id, d < 0 ? neg : pos, isDown, true);
@@ -209,8 +274,10 @@ function open(e, name) {
         clearTimeout(homeTimer);
         homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; tap(HOME); } }, 2000);
       }
+      if (job === 'screen' && (n === 317 || n === 318) && pointer.pushed()) return; // clicked by accident while steering
       if (job === 'screen') powerButton(1, n);
       else if (job === 'home') ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
+      else if (job === 'ok' && pointing()) ifMenu(function () { mouseSend('type:click\n\n'); }, n === A || n === B);
       else if (KEYS[job]) press(id, KEYS[job], isDown, n === A || n === B);
       else unused(n);
     } else if (t === 1 && v === 0) {
@@ -219,10 +286,15 @@ function open(e, name) {
       lift(e + 'b' + n, isDown);
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
-    } else if (t === 3 && (n === 0 || n === 1)) {
+    } else if (t === 3 && (n === 0 || n === 1 || n === rx || n === ry)) {
       if (v < 0 || v > 255) wide = true;
       var x = wide ? v / 32768 : (v - 128) / 128;
-      axis(n, x < -0.7 ? -1 : x > 0.7 ? 1 : (Math.abs(x) < 0.5 ? 0 : dir[n] || 0), n === 0 ? LEFT : UP, n === 0 ? RIGHT : DOWN);
+      var stick = n < 2 ? 'left' : 'right', down = n === 1 || n === ry;
+      if (listening && Math.abs(x) > 0.7) return heard(stick);
+      at[stick][down ? 1 : 0] = x;
+      if (jobs[stick] === 'pointer') pointer.set(at[stick][0], at[stick][1]);
+      var d = x < -0.7 ? -1 : x > 0.7 ? 1 : (Math.abs(x) < 0.5 ? 0 : dir[n] || 0);
+      if (jobs[stick] === 'arrows' || !d) axis(n, d, down ? UP : LEFT, down ? DOWN : RIGHT);
     }
   }
   c.stdout.on('data', function (b) {
@@ -231,7 +303,7 @@ function open(e, name) {
     rest = b.slice(i);
   });
   c.on('error', function () {});
-  c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } releaseAll(); log('pad gone: ' + e); });
+  c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); });
 }
 function isPad(e) { // has button 304 (A), and is not one of LG's own
   if (/LGE/.test(nameOf(e))) return false;

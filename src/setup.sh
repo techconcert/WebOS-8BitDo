@@ -20,6 +20,7 @@ for f in pad.js ctl version; do
   [ -s "$SRC/$f" ] && cp "$SRC/$f" $D.new/ || fail "$f is missing"
 done
 echo "$1" >$D.new/ok-button
+[ -s $D/buttons ] && cp $D/buttons $D.new/ # an update keeps them
 [ -n "$2" ] && echo "$2" >$D.new/app-dir
 chmod +x $D.new/ctl
 

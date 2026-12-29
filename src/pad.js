@@ -2,19 +2,32 @@
 var fs = require('fs'), cp = require('child_process');
 var GAMES = /limelight|moonlight|retroarch|chiaki/i;
 var UP = 103, DOWN = 108, LEFT = 105, RIGHT = 106, HOME = 125;
-var OK = 28, BACK = 412, PAUSE = 119, POWER = 116;
-var POWER_BUTTON = 318; // R3, a click of the right stick
-// L1/R1=volume L2/R2=rewind/forward Start=settings
-var KEYS = { 310: 114, 311: 115, 312: 168, 313: 208, 315: 139 };
-var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115];
+var PAUSE = 119, POWER = 116;
+var APP = 'io.github.techconcert.gamepadremote'; // the settings app
+var A = 304, B = 305, HOME_BUTTON = 316;
+// What a button can do. Besides these: home, screen (off and on) and none.
+var KEYS = {
+  ok: 28, back: 412, settings: 139, inputs: 241, volup: 115, voldown: 114, mute: 113,
+  play: 207, pause: PAUSE, rewind: 168, forward: 208, chup: 402, chdown: 403
+};
+// L1/R1 L2/R2 Start Home R3. The buttons file changes these, a line each: code job place.
+var DEFAULTS = { 310: 'voldown', 311: 'volup', 312: 'rewind', 313: 'forward', 315: 'settings', 316: 'home', 318: 'screen' };
+var jobs = {};
+var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115, 402, 403];
 var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override = 0, homeTimer = null;
 function now() { return Date.now(); }
 function rd(f) { try { return String(fs.readFileSync(f)).trim(); } catch (e) { return ''; } }
 // The ok-button file holds A or B: the button that is OK. The other one is Back.
-function readOk() {
-  var okIsB = /^b/i.test(rd(__dirname + '/ok-button'));
-  KEYS[304] = okIsB ? BACK : OK; // button A
-  KEYS[305] = okIsB ? OK : BACK; // button B
+function readButtons() {
+  var okIsB = /^b/i.test(rd(__dirname + '/ok-button')), code;
+  jobs = {};
+  for (code in DEFAULTS) jobs[code] = DEFAULTS[code];
+  rd(__dirname + '/buttons').split('\n').forEach(function (l) {
+    var w = l.split(' ');
+    if (/^\d+$/.test(w[0]) && (KEYS[w[1]] || /^(home|screen|none)$/.test(w[1]))) jobs[w[0]] = w[1];
+  });
+  jobs[A] = okIsB ? 'back' : 'ok';
+  jobs[B] = okIsB ? 'ok' : 'back';
   log('OK is ' + (okIsB ? 'B' : 'A'));
 }
 function log(s) { console.log(new Date().toISOString() + ' ' + s); }
@@ -56,18 +69,21 @@ function ask(cb) {
 }
 function paused() { return GAMES.test(fg) && now() > override; }
 // Runs fn if no game is in front, looking again when the last answer is old.
-function ifMenu(fn) {
+// In the settings app only moving, OK and Back work (nav), so that trying or
+// choosing a button there never leaves the app or changes something.
+function ifMenu(fn, nav) {
   var age = now() - fgAt;
-  function go() { if (paused()) return; if (override > now()) override = now() + 8000; fn(); }
-  if (age > 10000 || (GAMES.test(fg) && age > 5000)) return ask(go);
+  function go() { if (paused() || (fg === APP && !nav)) return; if (override > now()) override = now() + 8000; fn(); }
+  if (age > 10000 || (fg === APP && !nav && age > 500) || (GAMES.test(fg) && age > 5000)) return ask(go);
   if (age > 2000) ask();
   go();
 }
 
-function press(id, code, isDown) {
+function press(id, code, isDown, nav) {
   if (off) return wake();
+  if (listening) return heard('move');
   isDown[id] = 1;
-  ifMenu(function () { if (isDown[id]) hold(id, code); else tap(code); });
+  ifMenu(function () { if (isDown[id]) hold(id, code); else tap(code); }, nav);
 }
 function lift(id, isDown) { delete isDown[id]; release(id); }
 
@@ -142,16 +158,31 @@ function powerOff() {
   luna('service.tvpower/power/powerOff', { reason: 'remoteKey' }, function (r) { if (!r.returnValue) tap(POWER); });
 }
 // Acts when let go, so that letting go does not turn the screen back on. Held for 3 seconds: the TV really off.
-function powerButton(v) {
+function powerButton(v, n) {
   var p = powerPress;
   if (v === 1) {
-    p = powerPress = { down: true, allowed: false };
+    p = powerPress = { down: true, allowed: false, button: n };
     p.timer = setTimeout(function () { if (p.allowed) { powerPress = null; powerOff(); } }, 3000);
     ifMenu(function () { p.allowed = true; if (!p.down) screenOff(); });
-  } else if (v === 0 && p) {
+  } else if (p && p.button === n) {
     clearTimeout(p.timer); powerPress = null; p.down = false;
     if (p.allowed) screenOff();
   }
+}
+// The settings app asks which button is pressed next (ctl listen). That press does nothing else.
+var listening = false, listenTimer = null;
+function listen() {
+  clearTimeout(listenTimer);
+  listening = fs.existsSync(__dirname + '/listen');
+  if (listening) { releaseAll(); listenTimer = setTimeout(function () { listening = false; }, 15000); }
+}
+function heard(what) {
+  listening = false; clearTimeout(listenTimer);
+  try {
+    fs.writeFileSync(__dirname + '/press.new', what + '\n');
+    fs.renameSync(__dirname + '/press.new', __dirname + '/press');
+    fs.unlinkSync(__dirname + '/listen');
+  } catch (e) { log('listen: ' + e.message); }
 }
 var told = {};
 function unused(n) { if (!told[n]) { told[n] = 1; log('button ' + n + ' is not used'); } }
@@ -167,22 +198,25 @@ function open(e, name) {
     var id = e + 'a' + n;
     if (dir[n]) lift(id, isDown);
     dir[n] = d;
-    if (d) press(id, d < 0 ? neg : pos, isDown);
+    if (d) press(id, d < 0 ? neg : pos, isDown, true);
   }
   function event(t, n, v) {
     if (t === 1 && v === 1 && off) return wake(); // any button, and it does nothing else
-    if (t === 1 && n === POWER_BUTTON) {
-      powerButton(v);
-    } else if (t === 1 && n === 316) {
-      if (v === 1) {
+    if (t === 1 && v === 1 && listening) return heard(n);
+    if (t === 1 && v === 1) {
+      var job = jobs[n], id = e + 'b' + n;
+      if (n === HOME_BUTTON) { // whatever its job, holding it leaves a game
         clearTimeout(homeTimer);
         homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; tap(HOME); } }, 2000);
-        ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
-      } else if (v === 0) { clearTimeout(homeTimer); homeTimer = null; }
-    } else if (t === 1 && KEYS[n]) {
-      if (v === 1) press(e + 'b' + n, KEYS[n], isDown); else if (v === 0) lift(e + 'b' + n, isDown);
-    } else if (t === 1 && v === 1) {
-      unused(n);
+      }
+      if (job === 'screen') powerButton(1, n);
+      else if (job === 'home') ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
+      else if (KEYS[job]) press(id, KEYS[job], isDown, n === A || n === B);
+      else unused(n);
+    } else if (t === 1 && v === 0) {
+      if (n === HOME_BUTTON) { clearTimeout(homeTimer); homeTimer = null; }
+      powerButton(0, n);
+      lift(e + 'b' + n, isDown);
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
     } else if (t === 3 && (n === 0 || n === 1)) {
@@ -222,5 +256,6 @@ function bye() {
   if (fs.existsSync(MUTED)) { last('audio/setMuted', '{"muted":false}'); try { fs.unlinkSync(MUTED); } catch (e) {} }
   releaseAll(); Object.keys(pads).forEach(function (e) { pads[e].kill('SIGKILL'); }); process.exit(0);
 }
-process.on('SIGTERM', bye); process.on('SIGHUP', readOk); // sent by ctl ok
-log('started'); readOk(); unmute(); ask(); scan(); setInterval(scan, 2000);
+process.on('SIGTERM', bye); process.on('SIGHUP', readButtons); // sent by ctl ok, set and reset
+process.on('SIGUSR2', function () { listen(); ask(); }); // sent by ctl here and listen
+log('started'); readButtons(); unmute(); ask(); scan(); setInterval(scan, 2000);

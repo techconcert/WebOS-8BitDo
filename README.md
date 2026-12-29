@@ -21,9 +21,22 @@ Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, ev
 | R3, held for 3 seconds | Turns the TV off for real. The gamepad can't turn it back on |
 | Home, held for 2 seconds in a game app | Opens the TV's home bar over the game |
 
-X, Y, Select, L3 and moving the right stick do nothing.
+These are the jobs to begin with. X, Y, Select and L3 have none, and moving the right stick does nothing.
+
+### Choosing what each button does
+
+In the **Gamepad Remote** app, choose **Change button**, press the button on the gamepad, then pick its job. The picture shows what every button does. **Reset** brings the usual jobs back.
+
+- **Jobs:** Home screen, Settings, Inputs, volume up and down, Mute, Screen off / on, Play, Pause, Rewind, Fast forward, channel up and down, OK, Back, or nothing.
+- **A and B** are always OK and Back, either way round, and the D-pad and left stick always move. So you can't lock yourself out.
+- **Extra buttons,** such as L4, R4 or more buttons in the center, work if the gamepad sends a code of its own for them. The app asks where the button is the first time. Many gamepads instead make them copies of other buttons, and then they do what that button does.
+- **While the app is open,** only the D-pad, left stick, A and B do anything, so trying a button never leaves the app or changes something. The press that chooses a button does nothing else, even for A and B.
+
+Updates keep your choices. Removing the helper deletes them.
 
 ### Turning the TV off and on
+
+This is about R3, or whichever button has the **Screen off / on** job.
 
 In real standby the TV sleeps, and the helper sleeps with it, so a gamepad can't wake it. R3 therefore turns off the **screen and sound** and leaves the TV running, so that the gamepad can turn them back on. It also sends Pause, so press play to carry on watching.
 
@@ -106,7 +119,7 @@ gamepad -> /dev/input/eventN -> pad.js -> "LGE RCU" input -> webOS and its apps
 1. **Finding the pad.** Every 2 seconds, `pad.js` looks through the TV's input devices for one that has button 304 (A) and isn't one of LG's own. You can plug the dongle in, or wake the pad, at any time.
 2. **Reading it.** It reads the raw Linux input events from that device: buttons, the D-pad (axes 16 and 17) and the left stick (axes 0 and 1, with a dead zone).
 3. **Sending remote keys.** It writes the matching key to `LGE RCU`, the TV's own remote input, so webOS handles it like a remote press. Presses and releases are passed on separately, so long presses work, and it repeats the arrows and volume while they are held.
-4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. Otherwise B in a game would also press Back on the TV. The game still gets every press, because the helper only listens to the pad and never takes it over.
+4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The game still gets every press, because the helper only listens to the pad and never takes it over.
 5. **Getting out of a game.** Holding Home for 2 seconds opens the home bar and unpauses the helper until about 8 seconds pass without a press. The game sees these presses too.
 
 The front app is checked only when you press something, and the answer is reused for a few seconds. So the first press after opening a game can occasionally reach the TV as well, and the first few after leaving one can be ignored.
@@ -123,7 +136,14 @@ The front app is checked only when you press something, and the answer is reused
 | Home | 316 | Home | 125 |
 | D-pad | axes 16, 17 | Up, down, left, right | 103, 108, 105, 106 |
 
-To change a button, edit `KEYS` in `src/pad.js` (or `POWER_BUTTON` for the on/off button) and install it again from the computer. `ctl status` lists the codes of other buttons as you press them. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
+These are the usual jobs. The app changes them, or from a computer, with the button's code and a job from `KEYS` in `src/pad.js` (or `home`, `screen` or `none`):
+
+```bash
+ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl set 317 mute
+ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
+```
+
+`ctl status` lists the codes of buttons without a job as you press them. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
 
 ### What it puts on the TV
 
@@ -132,6 +152,7 @@ To change a button, edit `KEYS` in `src/pad.js` (or `POWER_BUTTON` for the on/of
 | `/var/lib/webosbrew/pad-remote/pad.js` | The helper. Runs on the TV's own Node.js |
 | `/var/lib/webosbrew/pad-remote/ctl` | Starts, stops and checks it |
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
+| `/var/lib/webosbrew/pad-remote/buttons` | The buttons you changed, if any |
 | `/var/lib/webosbrew/pad-remote/muted` | Only there while R3 has the sound off |
 | `/var/lib/webosbrew/pad-remote/version`, `app-dir` | Its version, and the app that installed it, if one did |
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |

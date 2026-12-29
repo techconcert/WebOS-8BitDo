@@ -1,5 +1,7 @@
 #!/bin/sh
 # Runs on the TV. Usage: ctl start | stop | status | info | ok A|B | remove
+#   ctl set <button code> <job> [place]   ctl reset   (jobs: see KEYS in pad.js)
+#   ctl here | listen | cancel   for the TV app: it is in front; which button is pressed next; never mind
 D=/var/lib/webosbrew/pad-remote
 H=/var/lib/webosbrew/init.d/60-pad-remote
 P=/tmp/pad-remote
@@ -49,6 +51,8 @@ start() {
     done
     exec "$0" run' $D/ctl </dev/null >/dev/null 2>&1 &
 }
+# A running helper reads its files again at once, without letting go of the pad.
+reread() { if running; then kill -HUP "$(cat $P.pid)"; else start; sleep 3; fi; }
 running() { kill -0 "$(cat $P.pid 2>/dev/null)" 2>/dev/null; }
 
 case "$1" in
@@ -61,6 +65,7 @@ case "$1" in
   info) # for the TV app
     running && echo running=1 || echo running=0
     echo "ok=$(cat $D/ok-button 2>/dev/null)"
+    echo "buttons=$(cat $D/buttons 2>/dev/null | tr ' \n' ':,')"
     echo "version=$(cat $D/version 2>/dev/null)"
     # The last pad seen, unless it has gone since.
     echo "pad=$(grep -E ' pad(:| gone:) ' $P.log 2>/dev/null | tail -1 | sed -n 's/.* pad: event[0-9]* //p')" ;;
@@ -70,14 +75,39 @@ case "$1" in
       [Bb]) echo B >$D/ok-button ;;
       *) echo "usage: ctl ok A|B" >&2; exit 2 ;;
     esac
-    # A running helper reads it again at once, without letting go of the pad.
-    if running; then kill -HUP "$(cat $P.pid)"; else start; sleep 3; fi
+    reread
     $D/ctl status ;;
+  set)
+    case "$2" in ''|*[!0-9]*) echo "not a button code: $2" >&2; exit 2 ;; 304|305) echo "A and B are OK and Back: use ctl ok A|B" >&2; exit 2 ;; esac
+    case "$3" in
+      none|home|screen|ok|back|settings|inputs|volup|voldown|mute|play|pause|rewind|forward|chup|chdown) ;;
+      *) echo "not a job: $3" >&2; exit 2 ;;
+    esac
+    place=${4:--}
+    case "$place" in -|[a-z][0-9]|[a-z]*[a-z0-9]) ;; *) echo "not a place: $4" >&2; exit 2 ;; esac
+    case "$place" in *[!a-z0-9-]*) echo "not a place: $4" >&2; exit 2 ;; esac
+    # Each button once, and each place on the picture once.
+    touch $D/buttons
+    awk -v c="$2" -v p="$place" '$1 != c && (p == "-" || $3 != p)' $D/buttons >$D/buttons.new &&
+      echo "$2 $3 $place" >>$D/buttons.new && mv $D/buttons.new $D/buttons || exit 1
+    reread ;;
+  reset) rm -f $D/buttons; reread ;;
+  cancel) rm -f $D/listen; running && kill -USR2 "$(cat $P.pid)" ;;
+  here) running && kill -USR2 "$(cat $P.pid)" ;;
+  listen)
+    running || { echo "The helper is not running." >&2; exit 1; }
+    rm -f $D/press; : >$D/listen
+    kill -USR2 "$(cat $P.pid)"
+    end=$(($(date +%s) + 12))
+    while [ ! -s $D/press ] && [ -e $D/listen ] && [ "$(date +%s)" -lt $end ]; do sleep 0.2 2>/dev/null || sleep 1; done
+    echo "press=$(cat $D/press 2>/dev/null)"
+    rm -f $D/press $D/listen
+    kill -USR2 "$(cat $P.pid)" ;;
   remove)
     stop
     rm -rf $D $D.new
     rm -f $H $P.log $P.pid $P.loop
     if [ -e $D ] || [ -e $H ]; then echo "Some files could not be removed." >&2; exit 1; fi
     echo "Gamepad remote removed." ;;
-  *) echo "usage: ctl start | stop | status | info | ok A|B | remove" >&2; exit 2 ;;
+  *) echo "usage: ctl start | stop | status | info | ok A|B | set <code> <job> | reset | remove" >&2; exit 2 ;;
 esac

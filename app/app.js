@@ -430,5 +430,9 @@
   function here() { if (current()) root(CTL + ' here', function () {}); }
   root('[ -x ' + CTL + ' ] && grep -q "  here)" ' + CTL + ' && ' + CTL + ' here; exit 0', function () {});
   document.addEventListener('visibilitychange', here);
+  // GitHub can take 5 minutes to show a new version, so it looks again.
+  function lookAgain() { if (!document.hidden) checkUpdate(); }
+  document.addEventListener('visibilitychange', lookAgain);
+  setInterval(lookAgain, 150000);
   setInterval(function () { if (!busy && !document.hidden) refresh(); }, 5000);
 })();

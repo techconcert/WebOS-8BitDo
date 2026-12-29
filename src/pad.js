@@ -332,7 +332,7 @@ function open(e, name) {
   c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); });
 }
 function isPad(e) { // has button 304 (A), and is not one of LG's own
-  if (/LGE/.test(nameOf(e))) return false;
+  if (/LGE|Smart Remote/.test(nameOf(e))) return false; // the second is LG's phone remote and pointer
   var w = rd('/sys/class/input/' + e + '/device/capabilities/key').split(/\s+/).reverse();
   return ((parseInt(w[9] || '0', 16) >>> 16) & 1) === 1;
 }

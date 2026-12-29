@@ -46,6 +46,7 @@ function send(code, value) {
     }
     fs.writeSync(out, ev(1, code, value), 0, 16, null);
     fs.writeSync(out, ev(0, 0, 0), 0, 16, null);
+    keySent(value);
   } catch (err) { log('send: ' + err.message); try { fs.closeSync(out); } catch (e2) {} out = null; }
 }
 function release(id) { var h = held[id]; if (!h) return; delete held[id]; clearTimeout(h.t); send(h.code, 0); }
@@ -189,21 +190,22 @@ function heard(what) {
 // The TV's own pointer, moved the way LG's phone remote does: text commands to
 // a socket of its network input service, each after its length in 4 bytes.
 var TICK = 20, SPEED = 26; // ms, and pixels a tick with a stick held right over
-var POINTER_MS = 5000; // how long after moving OK still clicks: about as long as the pointer shows
+var POINTER_MS = 15000; // how long after moving OK still clicks
+var SHOWN_MS = 4000; // after this long without moving, the TV may have hidden the pointer
 var mouse = null, mousePath = '', connecting = false, mouseFailed = 0, mouseIdle = null, movedAt = 0;
 function mouseSend(text) {
   if (mouse) {
     var b = new Buffer(4 + text.length);
     b.writeUInt32BE(text.length, 0); b.write(text, 4, text.length, 'ascii');
     mouse.write(b);
-    clearTimeout(mouseIdle); mouseIdle = setTimeout(mouseClose, 10000);
+    clearTimeout(mouseIdle); mouseIdle = setTimeout(mouseClose, 20000);
     return true;
   }
   if (connecting || now() < mouseFailed) return false;
   connecting = true;
   function connect() {
     var s = net.connect(mousePath);
-    s.on('connect', function () { connecting = false; mouse = s; mouseIdle = setTimeout(mouseClose, 10000); });
+    s.on('connect', function () { connecting = false; mouse = s; mouseIdle = setTimeout(mouseClose, 20000); });
     s.on('error', function (e) { mousePath = ''; failed(e.message); });
     s.on('close', function () { if (mouse === s) mouse = null; });
     s.resume();
@@ -215,6 +217,30 @@ function mouseSend(text) {
     mousePath = r.socketPath; connect();
   });
   return false;
+}
+// A key hides the TV's pointer, which then comes back in the center of the
+// screen. So this remembers where it was, and puts it back by way of the top
+// left corner, which it can't pass: that works wherever the TV has left it.
+var WIDTH = 1920, HEIGHT = 1080, at = { x: WIDTH / 2, y: HEIGHT / 2 }, lost = true, backTimer = null;
+function moveText(dx, dy) { return 'type:move\ndx:' + dx + '\ndy:' + dy + '\ndown:0\n\n'; }
+function putBack() {
+  if (!lost && now() - movedAt < SHOWN_MS) return;
+  if (mouseSend(moveText(-4000, -4000)) && mouseSend(moveText(at.x, at.y))) lost = false;
+}
+function movePointer(dx, dy) {
+  putBack();
+  if (!mouseSend(moveText(dx, dy))) return;
+  at.x = Math.max(0, Math.min(WIDTH - 1, at.x + dx));
+  at.y = Math.max(0, Math.min(HEIGHT - 1, at.y + dy));
+  movedAt = now();
+}
+function keySent(value) {
+  if (value === 1) { lost = true; clearTimeout(backTimer); }
+  // The D-pad has ended pointing by now, so after that the pointer stays hidden.
+  else if (value === 0 && pointing()) {
+    clearTimeout(backTimer);
+    backTimer = setTimeout(function () { if (pointing() && !off && !paused()) putBack(); }, 200);
+  }
 }
 function mouseClose() { clearTimeout(mouseIdle); if (mouse) mouse.destroy(); mouse = null; }
 function pointing() { return !!mouse && now() - movedAt < POINTER_MS; }
@@ -229,7 +255,7 @@ function Pointer() {
     var far = Math.min(1, Math.sqrt(x * x + y * y)); // slow near the middle, for aiming
     dx += x * far * SPEED; dy += y * far * SPEED;
     var ix = Math.round(dx), iy = Math.round(dy);
-    if ((ix || iy) && mouseSend('type:move\ndx:' + ix + '\ndy:' + iy + '\ndown:0\n\n')) movedAt = now();
+    if (ix || iy) movePointer(ix, iy);
     dx -= ix; dy -= iy;
   }
   this.stop = function () { x = y = 0; stop(); };
@@ -252,7 +278,7 @@ function open(e, name) {
   // The right stick is on axes 3 and 4, or 2 and 5 on pads without those, where 2 and 5 are not triggers.
   var abs = parseInt(rd('/sys/class/input/' + e + '/device/capabilities/abs').split(/\s+/).pop(), 16) || 0;
   var rx = (abs & 0x18) === 0x18 ? 3 : 2, ry = rx === 3 ? 4 : 5;
-  var at = { left: [0, 0], right: [0, 0] };
+  var pushed = { left: [0, 0], right: [0, 0] };
   var c = cp.spawn('cat', ['/dev/input/' + e]);
   pads[e] = c;
   log('pad: ' + e + ' ' + name);
@@ -277,7 +303,7 @@ function open(e, name) {
       if (job === 'screen' && (n === 317 || n === 318) && pointer.pushed()) return; // clicked by accident while steering
       if (job === 'screen') powerButton(1, n);
       else if (job === 'home') ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
-      else if (job === 'ok' && pointing()) ifMenu(function () { mouseSend('type:click\n\n'); }, n === A || n === B);
+      else if (job === 'ok' && pointing()) ifMenu(function () { putBack(); mouseSend('type:click\n\n'); }, n === A || n === B);
       else if (KEYS[job]) press(id, KEYS[job], isDown, n === A || n === B);
       else unused(n);
     } else if (t === 1 && v === 0) {
@@ -291,8 +317,8 @@ function open(e, name) {
       var x = wide ? v / 32768 : (v - 128) / 128;
       var stick = n < 2 ? 'left' : 'right', down = n === 1 || n === ry;
       if (listening && Math.abs(x) > 0.7) return heard(stick);
-      at[stick][down ? 1 : 0] = x;
-      if (jobs[stick] === 'pointer') pointer.set(at[stick][0], at[stick][1]);
+      pushed[stick][down ? 1 : 0] = x;
+      if (jobs[stick] === 'pointer') pointer.set(pushed[stick][0], pushed[stick][1]);
       var d = x < -0.7 ? -1 : x > 0.7 ? 1 : (Math.abs(x) < 0.5 ? 0 : dir[n] || 0);
       if (jobs[stick] === 'arrows' || !d) axis(n, d, down ? UP : LEFT, down ? DOWN : RIGHT);
     }

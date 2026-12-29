@@ -40,5 +40,5 @@ SRC=$(cd "$(dirname "$0")" && pwd)/src
 echo "Installing on $TV, with $OK as OK ..."
 
 # One connection: the files arrive as a tar on stdin, and setup.sh runs on the TV.
-COPYFILE_DISABLE=1 tar --format=ustar -cf - -C "$SRC" pad.js ctl version setup.sh |
+COPYFILE_DISABLE=1 tar --format=ustar -cf - -C "$SRC" pad.js padhold ctl version setup.sh |
   ssh "root@$TV" "T=/tmp/pad-remote-setup; rm -rf \$T; mkdir -p \$T && tar -xof - -C \$T && sh \$T/setup.sh $OK; r=\$?; rm -rf \$T; exit \$r"

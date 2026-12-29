@@ -16,13 +16,13 @@ grep -q "LGE RCU" /proc/bus/input/devices || fail "this TV has no LGE RCU input 
 
 rm -rf $D.new
 mkdir -p $D.new /var/lib/webosbrew/init.d || fail "could not write to the TV"
-for f in pad.js ctl version; do
+for f in pad.js padhold ctl version; do
   [ -s "$SRC/$f" ] && cp "$SRC/$f" $D.new/ || fail "$f is missing"
 done
 echo "$1" >$D.new/ok-button
 [ -s $D/buttons ] && cp $D/buttons $D.new/ # an update keeps them
 [ -n "$2" ] && echo "$2" >$D.new/app-dir
-chmod +x $D.new/ctl
+chmod +x $D.new/ctl $D.new/padhold
 
 [ -x $D/ctl ] && $D/ctl stop
 rm -rf $D && mv $D.new $D || fail "could not put the files in place"

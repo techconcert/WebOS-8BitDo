@@ -46,7 +46,6 @@ function send(code, value) {
     }
     fs.writeSync(out, ev(1, code, value), 0, 16, null);
     fs.writeSync(out, ev(0, 0, 0), 0, 16, null);
-    keySent(value);
   } catch (err) { log('send: ' + err.message); try { fs.closeSync(out); } catch (e2) {} out = null; }
 }
 function release(id) { var h = held[id]; if (!h) return; delete held[id]; clearTimeout(h.t); send(h.code, 0); }
@@ -54,10 +53,10 @@ function releaseAll() { Object.keys(held).forEach(release); }
 function hold(id, code) {
   release(id);
   var h = held[id] = { code: code };
-  send(code, 1);
+  send(code, 1); lookSoon();
   if (REPEAT.indexOf(code) >= 0) h.t = setTimeout(function again() { send(code, 2); h.t = setTimeout(again, 110); }, 420);
 }
-function tap(code) { send(code, 1); setTimeout(function () { send(code, 0); }, 100); }
+function tap(code) { lookSoon(); send(code, 1); setTimeout(function () { send(code, 0); }, 100); }
 
 function ask(cb) {
   if (asking) { if (cb) asking.push(cb); return; }
@@ -67,8 +66,22 @@ function ask(cb) {
     if (m) { if (m[1] !== fg) log('app: ' + m[1]); fg = m[1]; } else log('app unknown: ' + (err ? err.message : so));
     fgAt = now(); asking = null;
     if (GAMES.test(fg) && now() > override) releaseAll();
+    holdPads();
     q.forEach(function (f) { f(); });
   });
+}
+// The TV reads gamepads too: each button moved its pointer to the center. So
+// padhold keeps the pad from everything else, except while a game is in front or
+// nothing is known to be. Told every few seconds, as it lets go when not told.
+function holdPads() {
+  Object.keys(pads).forEach(function (e) { if (pads[e].holds) pads[e].stdin.write(fg && !GAMES.test(fg) ? 'h' : 'f'); });
+}
+setInterval(holdPads, 5000);
+// A key or a click may open a game, which then needs the pad.
+var looks = [];
+function lookSoon() {
+  looks.forEach(clearTimeout);
+  looks = [1000, 3000, 7000, 15000].map(function (ms) { return setTimeout(ask, ms); });
 }
 function paused() { return GAMES.test(fg) && now() > override; }
 // Runs fn if no game is in front, looking again when the last answer is old.
@@ -191,7 +204,6 @@ function heard(what) {
 // a socket of its network input service, each after its length in 4 bytes.
 var TICK = 20, SPEED = 26; // ms, and pixels a tick with a stick held right over
 var POINTER_MS = 15000; // how long after moving OK still clicks
-var SHOWN_MS = 4000; // after this long without moving, the TV may have hidden the pointer
 var mouse = null, mousePath = '', connecting = false, mouseFailed = 0, mouseIdle = null, movedAt = 0;
 function mouseSend(text) {
   if (mouse) {
@@ -218,36 +230,6 @@ function mouseSend(text) {
   });
   return false;
 }
-// A key hides the TV's pointer, which then comes back in the center of the
-// screen. So this remembers where it was, and puts it back by way of the top
-// left corner, which it can't pass: that works wherever the TV has left it.
-var WIDTH = 1920, HEIGHT = 1080, at = { x: WIDTH / 2, y: HEIGHT / 2 }, lost = true, backTimers = [];
-function moveText(dx, dy) { return 'type:move\ndx:' + dx + '\ndy:' + dy + '\ndown:0\n\n'; }
-function putBack() {
-  if (!lost && now() - movedAt < SHOWN_MS) return;
-  if (mouseSend(moveText(-4000, -4000)) && mouseSend(moveText(at.x, at.y))) lost = false; // else connecting
-}
-function movePointer(dx, dy) {
-  putBack();
-  if (!mouseSend(moveText(dx, dy))) return;
-  at.x = Math.max(0, Math.min(WIDTH - 1, at.x + dx));
-  at.y = Math.max(0, Math.min(HEIGHT - 1, at.y + dy));
-  movedAt = now();
-}
-function keySent(value) {
-  if (value === 1) lost = true;
-  else if (value === 0) settle();
-}
-// The TV also moves its pointer to the center when a gamepad button is let go,
-// even one that sent no key. How soon isn't known, so this puts it back 3 times.
-function settle() {
-  backTimers.forEach(clearTimeout);
-  lost = true;
-  // The D-pad has ended pointing by now, so after that the pointer stays hidden.
-  backTimers = !pointing() ? [] : [40, 200, 500].map(function (ms) {
-    return setTimeout(function () { if (pointing() && !off && !paused()) { lost = true; putBack(); } }, ms);
-  });
-}
 function mouseClose() { clearTimeout(mouseIdle); if (mouse) mouse.destroy(); mouse = null; }
 function pointing() { return !!mouse && now() - movedAt < POINTER_MS; }
 // One for each gamepad: turns how far a stick is pushed into steps of the pointer.
@@ -261,7 +243,7 @@ function Pointer() {
     var far = Math.min(1, Math.sqrt(x * x + y * y)); // slow near the middle, for aiming
     dx += x * far * SPEED; dy += y * far * SPEED;
     var ix = Math.round(dx), iy = Math.round(dy);
-    if (ix || iy) movePointer(ix, iy);
+    if ((ix || iy) && mouseSend('type:move\ndx:' + ix + '\ndy:' + iy + '\ndown:0\n\n')) movedAt = now();
     dx -= ix; dy -= iy;
   }
   this.stop = function () { x = y = 0; stop(); };
@@ -285,8 +267,6 @@ function open(e, name) {
   var abs = parseInt(rd('/sys/class/input/' + e + '/device/capabilities/abs').split(/\s+/).pop(), 16) || 0;
   var rx = (abs & 0x18) === 0x18 ? 3 : 2, ry = rx === 3 ? 4 : 5;
   var pushed = { left: [0, 0], right: [0, 0] };
-  var c = cp.spawn('cat', ['/dev/input/' + e]);
-  pads[e] = c;
   log('pad: ' + e + ' ' + name);
   if (!off) luna('notification/createToast', { sourceId: 'com.webos.app.home', message: 'Gamepad remote ready' });
   function axis(n, d, neg, pos) {
@@ -298,6 +278,7 @@ function open(e, name) {
     if (d) press(id, d < 0 ? neg : pos, isDown, true);
   }
   function event(t, n, v) {
+    if (t === 1 && v === 1 && !off && now() - fgAt > 2000) ask(); // a game may have come or gone
     if (t === 1 && v === 1 && off) return wake(); // any button, and it does nothing else
     if (t === 1 && v === 1 && listening) return heard(n);
     if (t === 1 && v === 1) {
@@ -309,14 +290,13 @@ function open(e, name) {
       if (job === 'screen' && (n === 317 || n === 318) && pointer.pushed()) return; // clicked by accident while steering
       if (job === 'screen') powerButton(1, n);
       else if (job === 'home') ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
-      else if (job === 'ok' && pointing()) ifMenu(function () { putBack(); mouseSend('type:click\n\n'); }, n === A || n === B);
+      else if (job === 'ok' && pointing()) ifMenu(function () { mouseSend('type:click\n\n'); lookSoon(); }, n === A || n === B);
       else if (KEYS[job]) press(id, KEYS[job], isDown, n === A || n === B);
       else unused(n);
     } else if (t === 1 && v === 0) {
       if (n === HOME_BUTTON) { clearTimeout(homeTimer); homeTimer = null; }
       powerButton(0, n);
       lift(e + 'b' + n, isDown);
-      settle();
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
     } else if (t === 3 && (n === 0 || n === 1 || n === rx || n === ry)) {
@@ -330,13 +310,35 @@ function open(e, name) {
       if (jobs[stick] === 'arrows' || !d) axis(n, d, down ? UP : LEFT, down ? DOWN : RIGHT);
     }
   }
-  c.stdout.on('data', function (b) {
+  function data(b) {
     b = Buffer.concat([rest, b]);
     for (var i = 0; i + 16 <= b.length; i += 16) event(b.readUInt16LE(i + 8), b.readUInt16LE(i + 10), b.readInt32LE(i + 12));
     rest = b.slice(i);
-  });
-  c.on('error', function () {});
-  c.on('close', function () { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); });
+  }
+  function gone() { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); }
+  // cat instead if padhold can't run: the TV then reads the pad too, but the remote works.
+  function read(cmd) {
+    var c, ended = false, reading = cmd === 'cat';
+    try { c = cp.spawn(cmd, ['/dev/input/' + e]); } catch (err) { if (reading) return; log('cannot hold the pad: ' + err.message); return read('cat'); } // node 0.12 throws for some errors
+    pads[e] = c;
+    function end(why) {
+      if (ended) return;
+      ended = true;
+      if (reading) return gone();
+      log('cannot hold the pad: ' + why); rest = new Buffer(0); read('cat');
+    }
+    c.stdout.on('data', data);
+    c.stdin.on('error', function () {});
+    c.stderr.on('data', function (d) {
+      String(d).trim().split('\n').forEach(function (l) {
+        if (l === 'reading') { reading = c.holds = true; holdPads(); }
+        else if (cmd !== 'cat' && l !== c.said) log(e + ': ' + (c.said = l));
+      });
+    });
+    c.on('error', function (err) { end(err.message); });
+    c.on('close', function (code) { end('ended with ' + code); });
+  }
+  read(__dirname + '/padhold');
 }
 function isPad(e) { // has button 304 (A), and is not one of LG's own
   if (/LGE|Smart Remote/.test(nameOf(e))) return false; // the second is LG's phone remote and pointer

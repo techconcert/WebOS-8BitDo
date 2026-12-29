@@ -40,8 +40,6 @@ Updates keep your choices. Removing the helper deletes them.
 
 Push the stick a little to aim, or all the way to cross the screen. For 15 seconds after it moves, OK clicks where the pointer is. After that, or once you use the D-pad, OK is the normal OK button again.
 
-The TV moves the pointer to the center when a gamepad button is pressed and let go. The helper remembers where it was and puts it back.
-
 The pointer only works in apps that work with a Magic Remote's pointer. Like the other buttons, it's off while a game is open.
 
 ### Turning the TV off and on
@@ -123,17 +121,18 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl ok A
 ## How it works
 
 ```
-gamepad -> /dev/input/eventN -> pad.js -> "LGE RCU" input -> webOS and its apps
+gamepad -> /dev/input/eventN -> padhold -> pad.js -> "LGE RCU" input -> webOS and its apps
 ```
 
 1. **Finding the pad.** Every 2 seconds, `pad.js` looks through the TV's input devices for one that has button 304 (A) and isn't one of LG's own. You can plug the dongle in, or wake the pad, at any time.
-2. **Reading it.** It reads the raw Linux input events from that device: buttons, the D-pad (axes 16 and 17) and the left stick (axes 0 and 1, with a dead zone).
+2. **Reading it.** It reads the raw Linux input events from that device: buttons, the D-pad (axes 16 and 17) and the sticks (axes 0 and 1, and 2 and 5 or 3 and 4, with a dead zone).
+   The TV reads gamepads too, and moves its pointer to the center at each button. So a small program, `padhold`, keeps the pad from everything else on the TV (`EVIOCGRAB`), except while a game is open. If the helper stops or crashes, Linux gives the pad back at once.
 3. **Sending remote keys.** It writes the matching key to `LGE RCU`, the TV's own remote input, so webOS handles it like a remote press. Presses and releases are passed on separately, so long presses work, and it repeats the arrows and volume while they are held.
    The pointer is different: its moves and clicks go to webOS's network input service, the one LG's phone remote uses.
-4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The game still gets every press, because the helper only listens to the pad and never takes it over.
+4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The helper lets go of the pad then, so the game gets every press.
 5. **Getting out of a game.** Holding Home for 2 seconds opens the home bar and unpauses the helper until about 8 seconds pass without a press. The game sees these presses too.
 
-The front app is checked only when you press something, and the answer is reused for a few seconds. So the first press after opening a game can occasionally reach the TV as well, and the first few after leaving one can be ignored.
+The front app is checked when you press something and a few times in the 15 seconds after, and the answer is reused for a few seconds. So a game opened some other way, such as from a phone, can miss your first press, and the first few after leaving one can be ignored.
 
 ### Button codes
 
@@ -155,13 +154,14 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl set right pointer   # or arro
 ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
 ```
 
-`ctl status` lists the codes of buttons without a job as you press them. To pause for another app, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
+`ctl status` lists the codes of buttons without a job as you press them. To let another app have the gamepad, add part of its app ID to `GAMES` in the same file. `ctl status` lists the IDs of apps it has seen.
 
 ### What it puts on the TV
 
 | File | What it is |
 | :-- | :-- |
 | `/var/lib/webosbrew/pad-remote/pad.js` | The helper. Runs on the TV's own Node.js |
+| `/var/lib/webosbrew/pad-remote/padhold` | Reads the pad for the helper, and holds it. Built from `native/padhold.c` |
 | `/var/lib/webosbrew/pad-remote/ctl` | Starts, stops and checks it |
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
 | `/var/lib/webosbrew/pad-remote/buttons` | The buttons you changed, if any |
@@ -170,7 +170,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |
 | `/tmp/pad-remote.*` | Log and process IDs. Cleared when the TV restarts |
 
-None of LG's own files are changed. The helper runs as root, which it needs to read and write input devices. It makes no network connections. The app makes one, to read `repo.json` on GitHub when it opens.
+None of LG's own files are changed. The helper runs as root, which it needs to read and write input devices. It makes no network connections. The app makes one, to read `repo.json` on GitHub while it is open.
 
 ## Compatibility
 
@@ -194,7 +194,8 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl status
 | No `pad:` line | Wake the pad, and check the dongle is in the **TV**. The pad must be in a mode the TV sees as a gamepad, such as D-input |
 | OK and Back are swapped | Pick the other OK button in the app, or use `ctl ok A` or `ctl ok B` |
 | The pointer doesn't show or move | Run `ctl status` and look for a line with `pointer:`. This TV may not offer it |
-| One press counts twice in an app | That app reads the gamepad itself. Add its ID to `GAMES` |
+| A game or app doesn't see the gamepad | Add its ID to `GAMES`, so the helper lets go of the pad there |
+| The pointer jumps to the center, or one press counts twice | Something else reads the pad too. `ctl status` should have a line ending in `held` |
 | Buttons do nothing right after a game | Wait a few seconds and press again |
 | The app is stuck on "Checking the TV", or the Homebrew Channel can't install anything | Version 1.1 or 1.2 can cause this. Restart the TV, or run `ctl stop`, then install the newest version |
 | Installing says "Not Found" | The Homebrew Channel is showing an old list. Press its refresh button, or close and reopen it, and wait a few minutes if the version hasn't changed |
@@ -208,7 +209,9 @@ npm install -g @webos-tools/cli
 scripts/build.py
 ```
 
-This packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both.
+`src/padhold` is committed ready-made. After changing `native/padhold.c`, build it with `pip install ziglang==0.14.1` and `native/build.py`.
+
+`build.py` in `scripts` packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both.
 
 ## If things go haywire
 

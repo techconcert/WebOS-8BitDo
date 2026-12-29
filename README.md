@@ -124,7 +124,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl ok A
 gamepad -> /dev/input/eventN -> padhold -> pad.js -> "LGE RCU" input -> webOS and its apps
 ```
 
-1. **Finding the pad.** Every 2 seconds, `pad.js` looks through the TV's input devices for one that has button 304 (A) and isn't one of LG's own. You can plug the dongle in, or wake the pad, at any time.
+1. **Finding the pad.** Every 2 seconds, `pad.js` looks through the TV's input devices for one that has button 304 (A), no Enter key, and isn't one of LG's own. You can plug the dongle in, or wake the pad, at any time.
 2. **Reading it.** It reads the raw Linux input events from that device: buttons, the D-pad (axes 16 and 17) and the sticks (axes 0 and 1, and 2 and 5 or 3 and 4, with a dead zone).
    The TV reads gamepads too, and moves its pointer to the center at each button. So a small program, `padhold`, keeps the pad from everything else on the TV (`EVIOCGRAB`), except while a game is open. If the helper stops or crashes, Linux gives the pad back at once.
 3. **Sending remote keys.** It writes the matching key to `LGE RCU`, the TV's own remote input, so webOS handles it like a remote press. Presses and releases are passed on separately, so long presses work, and it repeats the arrows and volume while they are held.

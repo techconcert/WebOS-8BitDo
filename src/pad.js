@@ -340,10 +340,14 @@ function open(e, name) {
   }
   read(__dirname + '/padhold');
 }
-function isPad(e) { // has button 304 (A), and is not one of LG's own
-  if (/LGE|Smart Remote/.test(nameOf(e))) return false; // the second is LG's phone remote and pointer
+// Has button 304 (A) and no Enter key. LG's own inputs have every key, so 304 too.
+// Holding one breaks the TV: with "CHECK INPUT" held from the start, it never
+// opened the input its pointer moves on.
+function isPad(e) {
+  if (/LGE|Smart Remote|CHECK INPUT/.test(nameOf(e))) return false;
   var w = rd('/sys/class/input/' + e + '/device/capabilities/key').split(/\s+/).reverse();
-  return ((parseInt(w[9] || '0', 16) >>> 16) & 1) === 1;
+  function has(code) { return ((parseInt(w[code >> 5] || '0', 16) >>> (code & 31)) & 1) === 1; }
+  return has(A) && !has(28);
 }
 function scan() { events().forEach(function (e) { if (!pads[e] && isPad(e)) open(e, nameOf(e)); }); }
 // Installed by the TV app: removes itself once that app has been gone for 5

@@ -31,7 +31,7 @@ In the **Gamepad Remote** app, choose **Change button**, press the button on the
 - **Jobs:** Home screen, Settings, Inputs, volume up and down, Mute, Screen off / on, Play, Pause, Rewind, Fast forward, channel up and down, OK, Back, or nothing.
 - **Sticks:** each one can move, be the pointer, or do nothing. Choose **Change button**, then push the stick.
 - **A and B** are always OK and Back, either way round, and the D-pad always moves. So you can't lock yourself out.
-- **Extra buttons,** such as L4, R4 or more buttons in the center, work if the gamepad sends a code of its own for them. The app asks where the button is the first time. Many gamepads instead make them copies of other buttons, and then they do what that button does.
+- **Extra buttons,** such as L4, R4 or more buttons in the center, work if the gamepad sends a code of its own for them. The app asks where the button is the first time. L4 and R4 also work while a game is open, if their job is volume or mute. Many gamepads instead make them copies of other buttons, and then they do what that button does.
 - **While the app is open,** only the D-pad, sticks, A and B do anything, so trying a button never leaves the app or changes something. The press that chooses a button does nothing else, even for A and B.
 
 Updates keep your choices. Removing the helper deletes them.
@@ -129,7 +129,8 @@ gamepad -> /dev/input/eventN -> padhold -> pad.js -> "LGE RCU" input -> webOS an
    The TV reads gamepads too, and moves its pointer to the center at each button. So a small program, `padhold`, keeps the pad from everything else on the TV (`EVIOCGRAB`), except while a game is open. If the helper stops or crashes, Linux gives the pad back at once.
 3. **Sending remote keys.** It writes the matching key to `LGE RCU`, the TV's own remote input, so webOS handles it like a remote press. Presses and releases are passed on separately, so long presses work, and it repeats the arrows and volume while they are held.
    The pointer is different: its moves and clicks go to webOS's network input service, the one LG's phone remote uses.
-4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The helper lets go of the pad then, so the game gets every press.
+4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The helper lets go of the pad then, so the game gets every press. L4 and R4 are the exception: set to volume or mute, they do that in games too. The game still sees them, but most ignore them.
+   During a game, `padhold` drops the sticks' events, so the helper has next to nothing to do.
 5. **Getting out of a game.** Holding Home for 2 seconds opens the home bar and unpauses the helper until about 8 seconds pass without a press. The game sees these presses too.
 
 The front app is checked when you press something and a few times in the 15 seconds after, and the answer is reused for a few seconds. So a game opened some other way, such as from a phone, can miss your first press, and the first few after leaving one can be ignored.

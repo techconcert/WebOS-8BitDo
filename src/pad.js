@@ -13,7 +13,7 @@ var KEYS = {
 // L1/R1 L2/R2 Start Home R3. The buttons file changes these, a line each: code job place.
 var DEFAULTS = { 310: 'voldown', 311: 'volup', 312: 'rewind', 313: 'forward', 315: 'settings', 316: 'home', 318: 'screen' };
 var STICKS = { left: 'arrows', right: 'pointer' }; // or none; in the buttons file too
-var jobs = {};
+var jobs = {}, inGames = {}; // inGames: L4 and R4, if they do volume or mute, as games don't use them
 var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115, 402, 403];
 var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override = 0, homeTimer = null;
 function now() { return Date.now(); }
@@ -30,6 +30,11 @@ function readButtons() {
   });
   jobs[A] = okIsB ? 'back' : 'ok';
   jobs[B] = okIsB ? 'ok' : 'back';
+  inGames = {};
+  rd(__dirname + '/buttons').split('\n').forEach(function (l) {
+    var w = l.split(' ');
+    if (/^[lr]4$/.test(w[2]) && /^(volup|voldown|mute)$/.test(w[1])) inGames[w[0]] = true;
+  });
   log('OK is ' + (okIsB ? 'B' : 'A'));
 }
 function log(s) { console.log(new Date().toISOString() + ' ' + s); }
@@ -50,10 +55,10 @@ function send(code, value) {
 }
 function release(id) { var h = held[id]; if (!h) return; delete held[id]; clearTimeout(h.t); send(h.code, 0); }
 function releaseAll() { Object.keys(held).forEach(release); }
-function hold(id, code) {
+function hold(id, code, inGame) {
   release(id);
-  var h = held[id] = { code: code };
-  send(code, 1); lookSoon();
+  var h = held[id] = { code: code, inGame: inGame };
+  send(code, 1); if (!inGame) lookSoon();
   if (REPEAT.indexOf(code) >= 0) h.t = setTimeout(function again() { send(code, 2); h.t = setTimeout(again, 110); }, 420);
 }
 function tap(code) { lookSoon(); send(code, 1); setTimeout(function () { send(code, 0); }, 100); }
@@ -65,7 +70,7 @@ function ask(cb) {
     var m = /"appId"\s*:\s*"([^"]*)"/.exec(String(so)), q = asking;
     if (m) { if (m[1] !== fg) log('app: ' + m[1]); fg = m[1]; } else log('app unknown: ' + (err ? err.message : so));
     fgAt = now(); asking = null;
-    if (GAMES.test(fg) && now() > override) releaseAll();
+    if (paused()) Object.keys(held).forEach(function (id) { if (!held[id].inGame) release(id); });
     holdPads();
     q.forEach(function (f) { f(); });
   });
@@ -74,7 +79,13 @@ function ask(cb) {
 // padhold keeps the pad from everything else, except while a game is in front or
 // nothing is known to be. Told every few seconds, as it lets go when not told.
 function holdPads() {
-  Object.keys(pads).forEach(function (e) { if (pads[e].holds) pads[e].stdin.write(fg && !GAMES.test(fg) ? 'h' : 'f'); });
+  var word = fg && !GAMES.test(fg) ? 'h' : paused() ? 'q' : 'f'; // q: free, and no stick events, to leave the CPU to the game
+  Object.keys(pads).forEach(function (e) {
+    var c = pads[e];
+    if (!c.holds) return;
+    if (word === 'q' && c.word !== 'q') c.letGo();
+    c.stdin.write(c.word = word);
+  });
 }
 setInterval(holdPads, 5000);
 // A key or a click may open a game, which then needs the pad.
@@ -278,14 +289,15 @@ function open(e, name) {
     if (d) press(id, d < 0 ? neg : pos, isDown, true);
   }
   function event(t, n, v) {
-    if (t === 1 && v === 1 && !off && now() - fgAt > 2000) ask(); // a game may have come or gone
     if (t === 1 && v === 1 && off) return wake(); // any button, and it does nothing else
     if (t === 1 && v === 1 && listening) return heard(n);
+    if (t === 1 && v === 1 && now() - fgAt > (GAMES.test(fg) ? 5000 : 2000)) ask(); // a game may have come or gone
+    if (t === 1 && v === 1 && inGames[n] && fg !== APP) { isDown[e + 'b' + n] = 1; return hold(e + 'b' + n, KEYS[jobs[n]], true); }
     if (t === 1 && v === 1) {
       var job = jobs[n], id = e + 'b' + n;
       if (n === HOME_BUTTON) { // whatever its job, holding it leaves a game
         clearTimeout(homeTimer);
-        homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; tap(HOME); } }, 2000);
+        homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; holdPads(); tap(HOME); } }, 2000);
       }
       if (job === 'screen' && (n === 317 || n === 318) && pointer.pushed()) return; // clicked by accident while steering
       if (job === 'screen') powerButton(1, n);
@@ -316,11 +328,15 @@ function open(e, name) {
     rest = b.slice(i);
   }
   function gone() { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); }
+  function letGo() { // of the sticks: nothing tells where they go from here
+    pointer.stop(); pushed = { left: [0, 0], right: [0, 0] };
+    [0, 1, rx, ry].forEach(function (n) { axis(n, 0); });
+  }
   // cat instead if padhold can't run: the TV then reads the pad too, but the remote works.
   function read(cmd) {
     var c, ended = false, reading = cmd === 'cat';
     try { c = cp.spawn(cmd, ['/dev/input/' + e]); } catch (err) { if (reading) return; log('cannot hold the pad: ' + err.message); return read('cat'); } // node 0.12 throws for some errors
-    pads[e] = c;
+    pads[e] = c; c.letGo = letGo;
     function end(why) {
       if (ended) return;
       ended = true;

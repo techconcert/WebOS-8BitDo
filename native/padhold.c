@@ -5,8 +5,11 @@
  *
  * Usage: padhold /dev/input/eventN
  *   stdout  the gamepad's events, as they come
- *   stdin   h: hold it from now on.  f: free for everyone.  Sent again every few
- *           seconds: after 30 without a word it is freed, as pad.js may be stuck
+ *   stdin   h: hold it from now on.  f: free for everyone.  q: free, and pass on
+ *           only buttons and the D-pad. In a game the sticks send hundreds of
+ *           events a second, which pad.js has no use for then.
+ *           Sent again every few seconds: after 30 without a word the gamepad is
+ *           freed, as pad.js may be stuck
  *   stderr  a line each time: reading, held, free
  *
  * It ends when stdin closes, so when pad.js ends in any way. The kernel frees
@@ -52,7 +55,7 @@ static int at_rest(int fd) {
 }
 
 int main(int argc, char **argv) {
-  int fd, want = 0, held = 0;
+  int fd, want = 0, held = 0, quiet = 0;
   long heard = seconds();
   if (argc != 2 || (fd = open(argv[1], O_RDONLY | O_NONBLOCK)) < 0) { say("cannot open\n"); return 2; }
   say("reading\n");
@@ -64,8 +67,9 @@ int main(int argc, char **argv) {
       ssize_t n = read(0, c, sizeof c);
       if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) return 0;
       for (; n > 0; n--) {
-        if (c[n - 1] != 'h' && c[n - 1] != 'f') continue;
+        if (c[n - 1] != 'h' && c[n - 1] != 'f' && c[n - 1] != 'q') continue;
         want = c[n - 1] == 'h'; /* the last one */
+        quiet = c[n - 1] == 'q';
         heard = seconds();
         break;
       }
@@ -75,6 +79,13 @@ int main(int argc, char **argv) {
       struct input_event e[32];
       ssize_t n = read(fd, e, sizeof e), at = 0, w;
       if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) return 0; /* unplugged */
+      if (quiet && n > 0) {
+        size_t i, kept = 0;
+        for (i = 0; i < (size_t)n / sizeof *e; i++)
+          if (e[i].type == EV_KEY || (e[i].type == EV_ABS && (e[i].code == ABS_HAT0X || e[i].code == ABS_HAT0Y)))
+            e[kept++] = e[i];
+        n = (ssize_t)(kept * sizeof *e);
+      }
       while (at < n) {
         w = write(1, (char *)e + at, (size_t)(n - at));
         if (w < 0 && errno != EINTR) return 0;

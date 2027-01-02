@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs on the TV. Usage: ctl start | stop | status | info | ok A|B | remove
+# Runs on the TV. Usage: ctl start | stop | status | history | info | ok A|B | remove
 #   ctl set <button code> <job> [place]   ctl reset   (jobs: see KEYS in pad.js)
 #   ctl set left|right arrows|pointer|none   (the sticks)
 #   ctl here | listen | cancel   for the TV app: it is in front; which button is pressed next; never mind
@@ -63,6 +63,7 @@ case "$1" in
   status)
     if running; then echo running; else echo stopped; fi
     tail -15 $P.log 2>/dev/null ;;
+  history) cat $D/history 2>/dev/null ;; # apps and modes, from before a restart too
   info) # for the TV app
     running && echo running=1 || echo running=0
     echo "ok=$(cat $D/ok-button 2>/dev/null)"
@@ -87,7 +88,7 @@ case "$1" in
         reread; exit ;;
       ''|*[!0-9]*) echo "not a button code: $2" >&2; exit 2 ;; 304|305) echo "A and B are OK and Back: use ctl ok A|B" >&2; exit 2 ;; esac
     case "$3" in
-      none|home|screen|ok|back|settings|inputs|volup|voldown|mute|play|pause|rewind|forward|chup|chdown) ;;
+      none|home|screen|mode|ok|back|settings|inputs|volup|voldown|mute|play|pause|rewind|forward|chup|chdown) ;;
       *) echo "not a job: $3" >&2; exit 2 ;;
     esac
     place=${4:--}
@@ -116,5 +117,5 @@ case "$1" in
     rm -f $H $P.log $P.pid $P.loop
     if [ -e $D ] || [ -e $H ]; then echo "Some files could not be removed." >&2; exit 1; fi
     echo "Gamepad remote removed." ;;
-  *) echo "usage: ctl start | stop | status | info | ok A|B | set <code> <job> | reset | remove" >&2; exit 2 ;;
+  *) echo "usage: ctl start | stop | status | history | info | ok A|B | set <code> <job> | reset | remove" >&2; exit 2 ;;
 esac

@@ -17,7 +17,7 @@
   var DEFAULTS = { 310: 'voldown', 311: 'volup', 312: 'rewind', 313: 'forward', 315: 'settings', 316: 'home', 318: 'screen' };
   var JOBS = [
     ['none', 'Nothing'], ['home', 'Home screen'], ['settings', 'Settings'], ['inputs', 'Inputs'],
-    ['volup', 'Volume up'], ['voldown', 'Volume down'], ['mute', 'Mute'], ['screen', 'Screen off / on'],
+    ['volup', 'Volume up'], ['voldown', 'Volume down'], ['mute', 'Mute'], ['screen', 'Screen off / on'], ['mode', 'TV / Moonlight mode'],
     ['play', 'Play'], ['pause', 'Pause'], ['rewind', 'Rewind'], ['forward', 'Fast forward'],
     ['chup', 'Channel up'], ['chdown', 'Channel down'], ['ok', 'OK'], ['back', 'Back']
   ];
@@ -111,7 +111,7 @@
     // side: end (left of the picture), start (right), middle (above and below)
     function label(job, name, x, y, side, line, oneLine) {
       if (!job || job === 'none') return;
-      var what = job === 'arrows' ? 'Move' : job === 'pointer' ? 'Pointer' : job === 'screen' ? 'Screen off' : jobName(job), tint = job === 'ok' ? ' ok' : '';
+      var what = job === 'arrows' ? 'Move' : job === 'pointer' ? 'Pointer' : job === 'screen' ? 'Screen off' : job === 'mode' ? 'TV / Moonlight' : jobName(job), tint = job === 'ok' ? ' ok' : '';
       labels += '<polyline class="lead" points="' + line + '"></polyline>';
       if (oneLine) labels += '<text x="' + x + '" y="' + y + '" text-anchor="' + side + '"><tspan class="name">' + name + '</tspan> <tspan class="job' + tint + '" dx="6">' + what + '</tspan></text>';
       else labels += '<text class="name" x="' + x + '" y="' + (y - 14) + '" text-anchor="' + side + '">' + name + '</text><text class="job' + tint + '" x="' + x + '" y="' + (y + 14) + '" text-anchor="' + side + '">' + what + '</text>';

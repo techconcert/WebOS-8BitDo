@@ -5,7 +5,7 @@ var UP = 103, DOWN = 108, LEFT = 105, RIGHT = 106, HOME = 125;
 var PAUSE = 119, POWER = 116;
 var APP = 'io.github.techconcert.gamepadremote'; // the settings app
 var A = 304, B = 305, HOME_BUTTON = 316;
-// What a button can do. Besides these: home, screen (off and on) and none.
+// What a button can do. Besides these: home, screen (off and on), mode (TV or game) and none.
 var KEYS = {
   ok: 28, back: 412, settings: 139, inputs: 241, volup: 115, voldown: 114, mute: 113,
   play: 207, pause: PAUSE, rewind: 168, forward: 208, chup: 402, chdown: 403
@@ -15,7 +15,7 @@ var DEFAULTS = { 310: 'voldown', 311: 'volup', 312: 'rewind', 313: 'forward', 31
 var STICKS = { left: 'arrows', right: 'pointer' }; // or none; in the buttons file too
 var jobs = {}, inGames = {}; // inGames: L4 and R4, if they do volume or mute, as games don't use them
 var REPEAT = [UP, DOWN, LEFT, RIGHT, 114, 115, 402, 403];
-var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override = 0, homeTimer = null;
+var pads = {}, held = {}, out = null, fg = '', fgAt = 0, asking = null, override = 0, overrideEnd = 0, homeTimer = null;
 function now() { return Date.now(); }
 function rd(f) { try { return String(fs.readFileSync(f)).trim(); } catch (e) { return ''; } }
 // The ok-button file holds A or B: the button that is OK. The other one is Back.
@@ -26,7 +26,7 @@ function readButtons() {
   rd(__dirname + '/buttons').split('\n').forEach(function (l) {
     var w = l.split(' ');
     if (STICKS[w[0]] && /^(arrows|pointer|none)$/.test(w[1])) jobs[w[0]] = w[1];
-    if (/^\d+$/.test(w[0]) && (KEYS[w[1]] || /^(home|screen|none)$/.test(w[1]))) jobs[w[0]] = w[1];
+    if (/^\d+$/.test(w[0]) && (KEYS[w[1]] || /^(home|screen|mode|none)$/.test(w[1]))) jobs[w[0]] = w[1];
   });
   jobs[A] = okIsB ? 'back' : 'ok';
   jobs[B] = okIsB ? 'ok' : 'back';
@@ -38,6 +38,18 @@ function readButtons() {
   log('OK is ' + (okIsB ? 'B' : 'A'));
 }
 function log(s) { console.log(new Date().toISOString() + ' ' + s); }
+// What the log says about apps and modes, kept when the TV restarts (ctl history).
+var HISTORY = __dirname + '/history', noted = 1e9;
+function note(s) {
+  log(s);
+  try {
+    if (noted > 600) { // the newest 300 stay
+      var old = rd(HISTORY).split('\n').slice(-300);
+      fs.writeFileSync(HISTORY, old.join('\n') + '\n'); noted = old.length;
+    }
+    fs.appendFileSync(HISTORY, new Date().toISOString() + ' ' + s + '\n'); noted++;
+  } catch (e) {}
+}
 function events() { try { return fs.readdirSync('/sys/class/input').filter(function (e) { return /^event\d+$/.test(e); }); } catch (e) { return []; } }
 function nameOf(e) { return rd('/sys/class/input/' + e + '/device/name'); }
 
@@ -67,19 +79,59 @@ function ask(cb) {
   if (asking) { if (cb) asking.push(cb); return; }
   asking = cb ? [cb] : [];
   cp.execFile('/usr/bin/luna-send', ['-n', '1', 'luna://com.webos.applicationManager/getForegroundAppInfo', '{}'], { timeout: 3000 }, function (err, so) {
-    var m = /"appId"\s*:\s*"([^"]*)"/.exec(String(so)), q = asking;
-    if (m) { if (m[1] !== fg) log('app: ' + m[1]); fg = m[1]; } else log('app unknown: ' + (err ? err.message : so));
+    // Without a name it is the same app as before: a game isn't over because webOS is unsure.
+    var m = /"appId"\s*:\s*"([^"]+)"/.exec(String(so)), q = asking;
+    if (m) appIs(m[1]); else note('app unknown: ' + (err ? err.message : so));
     fgAt = now(); asking = null;
     if (paused()) Object.keys(held).forEach(function (id) { if (!held[id].inGame) release(id); });
     holdPads();
     q.forEach(function (f) { f(); });
   });
 }
+function appIs(id) {
+  if (id === fg) return;
+  var wasGame = gaming();
+  note('app: ' + id);
+  fg = id;
+  if (mode) { mode = ''; note('mode: by app again'); }
+  sayMode();
+  if (wasGame && !gaming()) luna('applicationManager/running', {}, function (r) {
+    note('still running: ' + (r.running || []).map(function (a) { return a.id; }).join(' '));
+  });
+}
+// A game has the pad when one is in front, unless the mode button says otherwise
+// (tv or game). That lasts until another app comes to the front.
+var mode = '', modeAt = 0, toasted = null;
+function gaming() { return mode ? mode === 'game' : GAMES.test(fg); }
+function setMode(to) {
+  mode = to; override = 0;
+  note('mode: ' + to + ', in ' + fg);
+  releaseAll(); holdPads(); sayMode();
+}
+// OK or Back in the home bar closes it, so the game has the pad again. Waiting
+// for 8 seconds without a press would never happen while someone plays.
+function barDone() {
+  if (gaming() && override > now()) setTimeout(function () { if (override > now()) { override = 0; holdPads(); } }, 500);
+}
+function sayMode() { // only when it has changed
+  if (toasted !== null && toasted !== gaming() && !off && Object.keys(pads).length) toast(gaming() ? 'Moonlight mode' : 'TV mode');
+  toasted = gaming();
+}
+// A short press switches. A long one does nothing: on the Home button, that
+// turns the gamepad itself off.
+function modeButton(v) {
+  var held = now() - modeAt;
+  modeAt = v === 1 ? now() : 0;
+  if (v === 1 || held > 1000 || fg === APP) return;
+  setMode(paused() ? 'tv' : 'game');
+}
+function hasModeButton() { return Object.keys(jobs).some(function (n) { return jobs[n] === 'mode'; }); }
+function toast(s) { luna('notification/createToast', { sourceId: 'com.webos.app.home', message: s }); }
 // The TV reads gamepads too: each button moved its pointer to the center. So
 // padhold keeps the pad from everything else, except while a game is in front or
 // nothing is known to be. Told every few seconds, as it lets go when not told.
 function holdPads() {
-  var word = fg && !GAMES.test(fg) ? 'h' : paused() ? 'q' : 'f'; // q: free, and no stick events, to leave the CPU to the game
+  var word = fg && !gaming() ? 'h' : paused() ? 'q' : 'f'; // q: free, and no stick events, to leave the CPU to the game
   Object.keys(pads).forEach(function (e) {
     var c = pads[e];
     if (!c.holds) return;
@@ -94,14 +146,14 @@ function lookSoon() {
   looks.forEach(clearTimeout);
   looks = [1000, 3000, 7000, 15000].map(function (ms) { return setTimeout(ask, ms); });
 }
-function paused() { return GAMES.test(fg) && now() > override; }
+function paused() { return gaming() && now() > override; }
 // Runs fn if no game is in front, looking again when the last answer is old.
 // In the settings app only moving, OK and Back work (nav), so that trying or
 // choosing a button there never leaves the app or changes something.
 function ifMenu(fn, nav) {
   var age = now() - fgAt;
-  function go() { if (paused() || (fg === APP && !nav)) return; if (override > now()) override = now() + 8000; fn(); }
-  if (age > 10000 || (fg === APP && !nav && age > 500) || (GAMES.test(fg) && age > 5000)) return ask(go);
+  function go() { if (paused() || (fg === APP && !nav)) return; if (override > now()) override = Math.min(now() + 8000, overrideEnd); fn(); }
+  if (age > 10000 || (fg === APP && !nav && age > 500) || (gaming() && age > 5000)) return ask(go);
   if (age > 2000) ask();
   go();
 }
@@ -258,7 +310,6 @@ function Pointer() {
     dx -= ix; dy -= iy;
   }
   this.stop = function () { x = y = 0; stop(); };
-  this.pushed = function () { return Math.sqrt(x * x + y * y) > 0.5; };
   this.set = function (nx, ny) {
     var still = x === 0 && y === 0;
     if (Math.sqrt(nx * nx + ny * ny) < 0.15) return this.stop(); // the middle is never quite 0
@@ -278,8 +329,8 @@ function open(e, name) {
   var abs = parseInt(rd('/sys/class/input/' + e + '/device/capabilities/abs').split(/\s+/).pop(), 16) || 0;
   var rx = (abs & 0x18) === 0x18 ? 3 : 2, ry = rx === 3 ? 4 : 5;
   var pushed = { left: [0, 0], right: [0, 0] };
-  log('pad: ' + e + ' ' + name);
-  if (!off) luna('notification/createToast', { sourceId: 'com.webos.app.home', message: 'Gamepad remote ready' });
+  note('pad: ' + e + ' ' + name);
+  if (!off) toast('Gamepad remote ready');
   function axis(n, d, neg, pos) {
     if ((dir[n] || 0) === d) return;
     var id = e + 'a' + n;
@@ -291,23 +342,27 @@ function open(e, name) {
   function event(t, n, v) {
     if (t === 1 && v === 1 && off) return wake(); // any button, and it does nothing else
     if (t === 1 && v === 1 && listening) return heard(n);
-    if (t === 1 && v === 1 && now() - fgAt > (GAMES.test(fg) ? 5000 : 2000)) ask(); // a game may have come or gone
+    if (t === 1 && v === 1 && now() - fgAt > (gaming() ? 5000 : 2000)) ask(); // a game may have come or gone
     if (t === 1 && v === 1 && inGames[n] && fg !== APP) { isDown[e + 'b' + n] = 1; return hold(e + 'b' + n, KEYS[jobs[n]], true); }
     if (t === 1 && v === 1) {
       var job = jobs[n], id = e + 'b' + n;
-      if (n === HOME_BUTTON) { // whatever its job, holding it leaves a game
+      if (n === HOME_BUTTON && !hasModeButton()) { // whatever its job, holding it leaves a game
         clearTimeout(homeTimer);
-        homeTimer = setTimeout(function () { homeTimer = null; if (GAMES.test(fg)) { override = now() + 8000; holdPads(); tap(HOME); } }, 2000);
+        homeTimer = setTimeout(function () { homeTimer = null; if (gaming()) { note('home bar over the game'); override = now() + 8000; overrideEnd = now() + 30000; holdPads(); tap(HOME); } }, 2000);
       }
-      if (job === 'screen' && (n === 317 || n === 318) && pointer.pushed()) return; // clicked by accident while steering
+      var tilt = n === 317 ? pushed.left : n === 318 ? pushed.right : [0, 0];
+      if ((job === 'screen' || job === 'mode') && Math.abs(tilt[0]) + Math.abs(tilt[1]) > 0.5) return; // clicked by accident while steering
+      if (job === 'mode') return modeButton(1);
       if (job === 'screen') powerButton(1, n);
       else if (job === 'home') ifMenu(function () { clearTimeout(homeTimer); homeTimer = null; tap(HOME); });
       else if (job === 'ok' && pointing()) ifMenu(function () { mouseSend('type:click\n\n'); lookSoon(); }, n === A || n === B);
       else if (KEYS[job]) press(id, KEYS[job], isDown, n === A || n === B);
       else unused(n);
+      if (job === 'ok' || job === 'back') barDone();
     } else if (t === 1 && v === 0) {
       if (n === HOME_BUTTON) { clearTimeout(homeTimer); homeTimer = null; }
       powerButton(0, n);
+      if (jobs[n] === 'mode') modeButton(0);
       lift(e + 'b' + n, isDown);
     } else if (t === 3 && (n === 16 || n === 17)) {
       axis(n, v < 0 ? -1 : v > 0 ? 1 : 0, n === 16 ? LEFT : UP, n === 16 ? RIGHT : DOWN);
@@ -327,7 +382,7 @@ function open(e, name) {
     for (var i = 0; i + 16 <= b.length; i += 16) event(b.readUInt16LE(i + 8), b.readUInt16LE(i + 10), b.readInt32LE(i + 12));
     rest = b.slice(i);
   }
-  function gone() { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); log('pad gone: ' + e); }
+  function gone() { delete pads[e]; clearTimeout(homeTimer); homeTimer = null; if (powerPress) { clearTimeout(powerPress.timer); powerPress = null; } pointer.stop(); releaseAll(); note('pad gone: ' + e); }
   function letGo() { // of the sticks: nothing tells where they go from here
     pointer.stop(); pushed = { left: [0, 0], right: [0, 0] };
     [0, 1, rx, ry].forEach(function (n) { axis(n, 0); });
@@ -348,7 +403,7 @@ function open(e, name) {
     c.stderr.on('data', function (d) {
       String(d).trim().split('\n').forEach(function (l) {
         if (l === 'reading') { reading = c.holds = true; holdPads(); }
-        else if (cmd !== 'cat' && l !== c.said) log(e + ': ' + (c.said = l));
+        else if (cmd !== 'cat' && l !== c.said) note(e + ': ' + (c.said = l));
       });
     });
     c.on('error', function (err) { end(err.message); });
@@ -385,4 +440,4 @@ function bye() {
 }
 process.on('SIGTERM', bye); process.on('SIGHUP', readButtons); // sent by ctl ok, set and reset
 process.on('SIGUSR2', function () { listen(); ask(); }); // sent by ctl here and listen
-log('started'); readButtons(); unmute(); ask(); scan(); setInterval(scan, 2000);
+note('started ' + rd(__dirname + '/version')); readButtons(); unmute(); ask(); scan(); setInterval(scan, 2000);

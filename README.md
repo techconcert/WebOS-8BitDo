@@ -20,7 +20,7 @@ Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, ev
 | Start | Settings |
 | **R3** (click the right stick) | Screen and sound off. Press again, or press any button, to turn them back on |
 | R3, held for 3 seconds | Turns the TV off for real. The gamepad can't turn it back on |
-| Home, held for 2 seconds in a game app | Opens the TV's home bar over the game |
+| Home, held for 2 seconds in a game app | Opens the TV's home bar over the game, unless a button has the TV / Moonlight mode job |
 
 These are the jobs to begin with. X, Y, Select and L3 have none.
 
@@ -118,6 +118,12 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl ok A
 ./uninstall.sh <tv-ip>
 ```
 
+### TV mode and Moonlight mode
+
+The gamepad goes to the game by itself when Moonlight, RetroArch or Chiaki is open, and back to the TV after. The TV shows "Moonlight mode" or "TV mode" each time.
+
+To switch it yourself as well, give a button the **TV / Moonlight mode** job. Pick one that games don't use, such as Home, as the game sees the press too. Only a short press switches, so you can still hold Home to turn the gamepad off. Your choice lasts until another app opens.
+
 ## How it works
 
 ```
@@ -131,7 +137,7 @@ gamepad -> /dev/input/eventN -> padhold -> pad.js -> "LGE RCU" input -> webOS an
    The pointer is different: its moves and clicks go to webOS's network input service, the one LG's phone remote uses.
 4. **Pausing for games.** It asks webOS which app is in front, and sends nothing while that is Moonlight, RetroArch or Chiaki. In the Gamepad Remote app, it sends only the arrows, OK and Back. Otherwise B in a game would also press Back on the TV. The helper lets go of the pad then, so the game gets every press. L4 and R4 are the exception: set to volume or mute, they do that in games too. The game still sees them, but most ignore them.
    During a game, `padhold` drops the sticks' events, so the helper has next to nothing to do.
-5. **Getting out of a game.** Holding Home for 2 seconds opens the home bar and unpauses the helper until about 8 seconds pass without a press. The game sees these presses too.
+5. **Getting out of a game.** Unless a button has the **TV / Moonlight mode** job, holding Home for 2 seconds opens the home bar and unpauses the helper until you press OK or Back, 8 seconds pass without a press, or 30 seconds pass in all. The game sees these presses too.
 
 The front app is checked when you press something and a few times in the 15 seconds after, and the answer is reused for a few seconds. So a game opened some other way, such as from a phone, can miss your first press, and the first few after leaving one can be ignored.
 
@@ -147,7 +153,7 @@ The front app is checked when you press something and a few times in the 15 seco
 | Home | 316 | Home | 125 |
 | D-pad | axes 16, 17 | Up, down, left, right | 103, 108, 105, 106 |
 
-These are the usual jobs. The app changes them, or from a computer, with the button's code and a job from `KEYS` in `src/pad.js` (or `home`, `screen` or `none`):
+These are the usual jobs. The app changes them, or from a computer, with the button's code and a job from `KEYS` in `src/pad.js` (or `home`, `screen`, `mode` or `none`):
 
 ```bash
 ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl set 317 mute
@@ -166,6 +172,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
 | `/var/lib/webosbrew/pad-remote/ctl` | Starts, stops and checks it |
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
 | `/var/lib/webosbrew/pad-remote/buttons` | The buttons you changed, if any |
+| `/var/lib/webosbrew/pad-remote/history` | The last few hundred app and mode changes, to find out what went wrong. `ctl history` shows it |
 | `/var/lib/webosbrew/pad-remote/muted` | Only there while R3 has the sound off |
 | `/var/lib/webosbrew/pad-remote/version`, `app-dir` | Its version, and the app that installed it, if one did |
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |

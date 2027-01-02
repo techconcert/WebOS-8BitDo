@@ -21,6 +21,7 @@ for f in pad.js padhold ctl version; do
 done
 echo "$1" >$D.new/ok-button
 [ -s $D/buttons ] && cp $D/buttons $D.new/ # an update keeps them
+[ -s $D/history ] && cp $D/history $D.new/
 [ -n "$2" ] && echo "$2" >$D.new/app-dir
 chmod +x $D.new/ctl $D.new/padhold
 

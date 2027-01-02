@@ -19,6 +19,7 @@ mkdir -p $D.new /var/lib/webosbrew/init.d || fail "could not write to the TV"
 for f in pad.js padhold ctl version; do
   [ -s "$SRC/$f" ] && cp "$SRC/$f" $D.new/ || fail "$f is missing"
 done
+[ -s "$SRC/icon80.png" ] && cp "$SRC/icon80.png" $D.new/ # for its messages
 echo "$1" >$D.new/ok-button
 [ -s $D/buttons ] && cp $D/buttons $D.new/ # an update keeps them
 [ -s $D/history ] && cp $D/history $D.new/

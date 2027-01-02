@@ -25,6 +25,7 @@ for name in ('appinfo.json', 'index.html', 'style.css', 'app.js'):
 for name in ('icon80.png', 'icon130.png'):
     shutil.copy('app/' + name, stage)
 shutil.copytree('src', stage + '/payload')
+shutil.copy('app/icon80.png', stage + '/payload')  # for the helper's messages
 
 os.makedirs('dist', exist_ok=True)
 # Older packages stay in dist: a TV that loaded the catalog before a release

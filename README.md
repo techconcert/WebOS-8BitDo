@@ -4,6 +4,12 @@ Use an 8BitDo (or similar) USB gamepad as the remote for a **rooted LG webOS TV*
 
 Android TV treats a gamepad as a remote out of the box. webOS mostly doesn't, even though games such as Moonlight can read the pad. This adds a small helper on the TV that turns gamepad presses into LG remote presses, and steps aside while you play.
 
+- Choose what each button and stick does, on a picture of the controller.
+- Move the TV's on-screen pointer with a stick, like a Magic Remote.
+- Change the volume with L4 and R4 during a game, and switch between TV and Moonlight mode with a button.
+
+Each version's changes are on the [releases page](https://github.com/techconcert/WebOS-8BitDo/releases).
+
 > [!WARNING]
 > This is unofficial software that runs as root on a rooted TV. **You install it at your own risk.** Read the [disclaimer](#disclaimer) first, especially if you own cows.
 
@@ -28,7 +34,7 @@ These are the jobs to begin with. X, Y, Select and L3 have none.
 
 In the **Gamepad Remote** app, choose **Change button**, press the button on the gamepad, then pick its job. The picture shows what every button does. **Reset** brings the usual jobs back.
 
-- **Jobs:** Home screen, Settings, Inputs, volume up and down, Mute, Screen off / on, Play, Pause, Rewind, Fast forward, channel up and down, OK, Back, or nothing.
+- **Jobs:** Home screen, Settings, Inputs, volume up and down, Mute, Screen off / on, TV / Moonlight mode, Play, Pause, Rewind, Fast forward, channel up and down, OK, Back, or nothing.
 - **Sticks:** each one can move, be the pointer, or do nothing. Choose **Change button**, then push the stick.
 - **A and B** are always OK and Back, either way round, and the D-pad always moves. So you can't lock yourself out.
 - **Extra buttons,** such as L4, R4 or more buttons in the center, work if the gamepad sends a code of its own for them. The app asks where the button is the first time. L4 and R4 also work while a game is open, if their job is volume or mute. Many gamepads instead make them copies of other buttons, and then they do what that button does.
@@ -120,7 +126,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl ok A
 
 ### TV mode and Moonlight mode
 
-The gamepad goes to the game by itself when Moonlight, RetroArch or Chiaki is open, and back to the TV after. The TV shows "Moonlight mode" or "TV mode" each time.
+The gamepad goes to the game by itself when Moonlight, RetroArch or Chiaki is open, and back to the TV after. The TV shows "Gamepad Moonlight mode on" or "Gamepad TV mode on" each time.
 
 To switch it yourself as well, give a button the **TV / Moonlight mode** job. Pick one that games don't use, such as Home, as the game sees the press too. Only a short press switches, so you can still hold Home to turn the gamepad off. Your choice lasts until another app opens.
 
@@ -173,6 +179,7 @@ ssh root@<tv-ip> /var/lib/webosbrew/pad-remote/ctl reset
 | `/var/lib/webosbrew/pad-remote/ok-button` | `A` or `B` |
 | `/var/lib/webosbrew/pad-remote/buttons` | The buttons you changed, if any |
 | `/var/lib/webosbrew/pad-remote/history` | The last few hundred app and mode changes, to find out what went wrong. `ctl history` shows it |
+| `/var/lib/webosbrew/pad-remote/icon80.png` | The icon on its messages |
 | `/var/lib/webosbrew/pad-remote/muted` | Only there while R3 has the sound off |
 | `/var/lib/webosbrew/pad-remote/version`, `app-dir` | Its version, and the app that installed it, if one did |
 | `/var/lib/webosbrew/init.d/60-pad-remote` | Starts it with the TV |
@@ -219,7 +226,7 @@ scripts/build.py
 
 `src/padhold` is committed ready-made. After changing `native/padhold.c`, build it with `pip install ziglang==0.14.1` and `native/build.py`.
 
-`build.py` in `scripts` packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both.
+`build.py` in `scripts` packs `app/` and `src/` into `dist/*.ipk` and writes `repo.json`, the catalog the Homebrew Channel reads. For a new release, raise `src/version` first, then commit both, and add a release on GitHub with the new `.ipk`.
 
 ## If things go haywire
 

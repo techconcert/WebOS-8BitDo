@@ -114,7 +114,7 @@ function barDone() {
   if (gaming() && override > now()) setTimeout(function () { if (override > now()) { override = 0; holdPads(); } }, 500);
 }
 function sayMode() { // only when it has changed
-  if (toasted !== null && toasted !== gaming() && !off && Object.keys(pads).length) toast(gaming() ? 'Moonlight mode' : 'TV mode');
+  if (toasted !== null && toasted !== gaming() && !off && Object.keys(pads).length) toast(gaming() ? 'Gamepad Moonlight mode on' : 'Gamepad TV mode on');
   toasted = gaming();
 }
 // A short press switches. A long one does nothing: on the Home button, that
@@ -126,7 +126,15 @@ function modeButton(v) {
   setMode(paused() ? 'tv' : 'game');
 }
 function hasModeButton() { return Object.keys(jobs).some(function (n) { return jobs[n] === 'mode'; }); }
-function toast(s) { luna('notification/createToast', { sourceId: 'com.webos.app.home', message: s }); }
+// Of webOS 4's toasts only the light kind, at the top right, shows an icon.
+var ICON = __dirname + '/icon80.png';
+function toast(s) {
+  var plain = { sourceId: 'com.webos.app.home', message: s };
+  if (!fs.existsSync(ICON)) return luna('notification/createToast', plain);
+  luna('notification/createToast', { sourceId: plain.sourceId, message: s, type: 'light', iconUrl: ICON }, function (r) {
+    if (r.returnValue === false) luna('notification/createToast', plain); // a TV without that kind
+  });
+}
 // The TV reads gamepads too: each button moved its pointer to the center. So
 // padhold keeps the pad from everything else, except while a game is in front or
 // nothing is known to be. Told every few seconds, as it lets go when not told.
